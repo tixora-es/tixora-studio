@@ -128,6 +128,10 @@ export function createApp(deps: AppDeps): Express {
     res.json(await videos.get(req.params.id));
   });
   // Cuerpo binario (application/octet-stream): se escribe en disco según llega.
+  api.delete('/projects/:id', async (req, res) => {
+    await videos.removeDraft(req.params.id);
+    res.json({ ok: true });
+  });
   api.put('/projects/:id/attachments', async (req, res) => {
     if (!req.is('application/octet-stream')) throw new HttpError(415, 'BAD_TYPE', 'Envía el fichero como binario.');
     res.json(await videos.attach(req.params.id, req.query.name, req));
@@ -155,7 +159,7 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(express.static(deps.webDir, { index: false, dotfiles: 'ignore', redirect: false }));
   // El token viaja dentro del HTML: otro origen no puede leerlo (misma política de origen + Host validado).
-  app.get(['/', '/index.html', '/ajustes', '/disenos'], (_req, res) => {
+  app.get(['/', '/index.html', '/ajustes', '/disenos', '/crear', '/videos', '/videos/:id'], (_req, res) => {
     const html = readFileSync(path.join(deps.webDir, 'index.html'), 'utf8');
     res.set('Cache-Control', 'no-store').type('html').send(html.replace(TOKEN_PLACEHOLDER, deps.token));
   });

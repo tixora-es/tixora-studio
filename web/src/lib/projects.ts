@@ -1,0 +1,19 @@
+import type { ProjectState, ProjectView } from './api';
+
+export const STATE_LABEL: Record<ProjectState, string> = {
+  borrador: 'Borrador',
+  en_cola: 'En cola',
+  planificando: 'Escribiendo el guion',
+  voz: 'Grabando la voz',
+  renderizando: 'Montando el vídeo',
+  completado: 'Listo',
+  error: 'Con error',
+  cancelado: 'Cancelado',
+};
+
+export const isActive = (p: Pick<ProjectView, 'estado'>) =>
+  ['en_cola', 'planificando', 'voz', 'renderizando'].includes(p.estado);
+
+export const projectTitle = (p: ProjectView) => p.titulo ?? (p.encargo.length > 60 ? `${p.encargo.slice(0, 60)}…` : p.encargo);
+
+export const formatDate = (iso: string) => new Date(iso).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });

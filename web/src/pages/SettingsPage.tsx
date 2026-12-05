@@ -1,14 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { motion, useReducedMotion } from 'framer-motion';
 import { DesignsFolder } from '../components/DesignsFolder';
 import { KeyField } from '../components/KeyField';
 import { LinkButton } from '../components/Button';
 import { api } from '../lib/api';
-import { reveal, revealReduced, stagger } from '../lib/motion';
+import { ErrorBox, Loading, Page } from '../components/Page';
 
 export function SettingsPage() {
   const { data, error, refetch } = useQuery({ queryKey: ['settings'], queryFn: api.settings });
-  const item = useReducedMotion() ? revealReduced : reveal;
 
   const summary = data && [
     { label: 'OpenAI', value: data.keys.openai.configured ? 'Clave guardada' : 'Falta la clave' },
@@ -17,16 +15,11 @@ export function SettingsPage() {
   ];
 
   return (
-    <section className="ct" aria-labelledby="settings-title">
-      <motion.div variants={stagger(0.1)} initial="hidden" animate="show">
-        <motion.p variants={item} className="ct-eyebrow font-label">[ AJUSTES ]</motion.p>
-        <div className="ct-grid">
-          <motion.div variants={item} className="ct-left">
-            <h1 id="settings-title" className="ct-title">
-              Prepara tu<br />estudio
-              <img src="/corner-cian.svg" alt="" aria-hidden="true" className="ct-corner" width={21} height={21} />
-            </h1>
-            <p className="ct-lead">Dos claves y una carpeta. No hace falta nada más.</p>
+    <Page
+      eyebrow="AJUSTES"
+      title={<>Prepara tu<br />estudio</>}
+      lead="Dos claves y una carpeta. No hace falta nada más."
+      aside={<>
             {summary && (
               <>
                 <p className="ct-direct font-label">ESTADO</p>
@@ -46,18 +39,15 @@ export function SettingsPage() {
                 </p>
               </>
             )}
-          </motion.div>
-
-          <motion.div variants={item} className="ct-right">
-            {error && (
-              <div role="alert" className="ct-submit-err">
-                <p className="ct-submit-err-t">No se han podido cargar los ajustes</p>
-                <p className="ct-submit-err-m">{error.message}</p>
-                <LinkButton onClick={() => window.location.reload()}>Recargar la página</LinkButton>{' '}
-                <LinkButton onClick={() => refetch()}>Reintentar</LinkButton>
-              </div>
-            )}
-            {!data && !error && <p role="status" className="ct-lead">Cargando…</p>}
+      </>}
+    >
+      {error && (
+        <ErrorBox title="No se han podido cargar los ajustes" error={error}>
+          <LinkButton onClick={() => window.location.reload()}>Recargar la página</LinkButton>
+          <LinkButton onClick={() => refetch()}>Reintentar</LinkButton>
+        </ErrorBox>
+      )}
+      {!data && !error && <Loading />}
             {data && (
               <>
                 <div className="st-block">
@@ -76,9 +66,6 @@ export function SettingsPage() {
                 </div>
               </>
             )}
-          </motion.div>
-        </div>
-      </motion.div>
-    </section>
+    </Page>
   );
 }

@@ -12,11 +12,22 @@ Si el puerto guardado lo ocupa otro programa: `npm start -- --new-port`.
 ver https://www.remotion.dev/docs/miscellaneous/linux-dependencies). El render usa Remotion, que tiene licencia propia:
 https://www.remotion.dev/license.
 
+## Primeros pasos
+
+Al abrir la URL, la aplicación te guía y te dice qué falta:
+
+1. **Claves.** OpenAI (platform.openai.com, apartado API keys) escribe el guion; ElevenLabs (elevenlabs.io, tu perfil, API keys) pone la voz.
+2. **Carpeta de diseños.** Elige una carpeta aparte y descomprime dentro tus diseños. Si está vacía, no se puede generar.
+3. **Crear.** Describe el vídeo, elige diseño y opciones, y genera. Desde la pantalla del vídeo se sigue el progreso, se cancela, se reintenta, se reproduce y se descarga.
+
+La clave de ElevenLabs solo es imprescindible para los vídeos con voz.
+
 ## Vídeos
 
 Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/` (`proyecto.json`, adjuntos, guion, voz y `salidas/video-vN.mp4`).
-La cola genera un vídeo cada vez y se reanuda al volver a arrancar. Al reintentar se reutilizan el guion y la voz ya pagados.
-De momento se maneja por API (la interfaz llega después):
+La cola genera un vídeo cada vez y se reanuda al volver a arrancar. Al reintentar se reutilizan el guion y la voz ya pagados cuando es posible.
+
+La interfaz usa esta API local:
 
 | Ruta (`/api`) | Qué hace |
 |---|---|
@@ -24,6 +35,7 @@ De momento se maneja por API (la interfaz llega después):
 | `POST /projects` | `{ encargo, diseno, duracionS?, voz?: { id }, musica?, subtitulos? }` |
 | `PUT /projects/:id/attachments?name=` | Adjunto binario (png, jpg, webp, mp4, webm, txt, md, csv) |
 | `POST /projects/:id/generate` · `/cancel` · `/retry` | Generar, cancelar, reintentar |
+| `DELETE /projects/:id` | Borrar un borrador |
 | `GET /projects` · `/projects/:id` · `/projects/:id/video` | Estado, progreso y descarga |
 
 El encargo, las imágenes y textos adjuntos y la descripción del diseño se envían a OpenAI; la narración, a ElevenLabs.

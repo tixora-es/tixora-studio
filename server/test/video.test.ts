@@ -486,3 +486,28 @@ describe.runIf(process.env.STUDIO_TEST_RENDER === '1')('render real', () => {
     expect(mp4.subarray(4, 8).toString()).toBe('ftyp');
   }, 600_000);
 });
+
+describe('interfaz', () => {
+  it('borra solo borradores', async () => {
+    const f = fakes();
+    const app = await launch(f);
+    const draft = await app.create();
+    expect((await app.call('DELETE', `/projects/${draft}`)).status).toBe(200);
+    expect(existsSync(projectDir(draft))).toBe(false);
+    const done = await app.create();
+    await app.call('POST', `/projects/${done}/generate`);
+    await app.videos.idle();
+    expect((await app.call('DELETE', `/projects/${done}`)).status).toBe(409);
+    expect(existsSync(projectDir(done))).toBe(true);
+  });
+
+  it('adjunto demasiado grande: responde 413 y no deja restos', async () => {
+    const app = await launch(fakes());
+    const id = await app.create();
+    const big = Buffer.alloc(8 * 1024 * 1024, 'a');
+    const res = await app.call('PUT', `/projects/${id}/attachments?name=grande.txt`, big, 'application/octet-stream');
+    expect(res.status).toBe(413);
+    expect(res.json.error.message).toContain('256 KB');
+    expect(readdirSync(path.join(projectDir(id), 'adjuntos'))).toEqual([]);
+  });
+});

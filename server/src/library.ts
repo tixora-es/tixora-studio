@@ -61,6 +61,9 @@ function summary({ folder, design, errors, samples }: LoadedDesign): DesignSumma
       alto: formato.alto,
       tipos: producto.tiposAdmitidos,
       colores: [tema.colores.fondo, tema.colores.texto, tema.colores.acento, tema.colores.acento2],
+      ...(producto.tiposAdmitidos.includes('video')
+        ? { video: { voz: producto.porTipo.video?.voz.admitida === true, musica: Boolean(design.audio.musica) } }
+        : {}),
     },
   };
 }

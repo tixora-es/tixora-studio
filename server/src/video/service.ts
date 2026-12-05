@@ -110,6 +110,13 @@ export class VideoService {
     return addAttachment(await this.store(), id, name, body);
   }
 
+  /** Solo borradores: nada generado ni pagado que perder. */
+  async removeDraft(id: string): Promise<void> {
+    const store = await this.store();
+    if (store.read(id).estado !== 'borrador') throw new HttpError(409, 'BAD_STATE', 'Solo se pueden borrar borradores.');
+    store.remove(id);
+  }
+
   private async enqueue(id: string, from: Project['estado'][]): Promise<Project> {
     const store = await this.store();
     const project = store.read(id);

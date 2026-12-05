@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode } from 'react';
 
 /** Botón principal de formulario de tixora.es (.ct-btn: cápsula azul y flecha en cuadrado blanco). */
 export function Button({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) {
@@ -18,5 +18,17 @@ export function LinkButton({ children, ...rest }: ButtonHTMLAttributes<HTMLButto
     <button type="button" className="ct-again" {...rest}>
       {children}
     </button>
+  );
+}
+
+/** Mismo botón principal cuando la acción es ir a otra pantalla. */
+export function ButtonLink({ children, ...rest }: AnchorHTMLAttributes<HTMLAnchorElement> & { children: ReactNode }) {
+  return (
+    <a className="ct-btn" {...rest}>
+      <span>[ {children} ]</span>
+      <span className="ct-btn-box" aria-hidden="true">
+        <img src="/flecha-contactar.svg" alt="" width={21} height={20} />
+      </span>
+    </a>
   );
 }

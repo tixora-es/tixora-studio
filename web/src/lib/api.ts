@@ -1,5 +1,7 @@
 // Único punto de acceso HTTP: añade el token de sesión.
-import type { ApiError, DesignList, DesignSummary, FolderListing, Provider, Settings } from '../../../server/src/api-types';
+import type {
+  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, Settings, VoiceList,
+} from '../../../server/src/api-types';
 
 export class RequestError extends Error {
   constructor(readonly code: string, message: string) {
@@ -10,11 +12,13 @@ export class RequestError extends Error {
 const token = () => document.querySelector<HTMLMetaElement>('meta[name="studio-token"]')?.content ?? '';
 
 async function send(method: string, url: string, body?: unknown): Promise<Response> {
+  const file = body instanceof Blob;
+  const type = body === undefined ? undefined : file ? 'application/octet-stream' : 'application/json';
   try {
     return await fetch(url, {
       method,
-      headers: { 'x-studio-token': token(), ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: { 'x-studio-token': token(), ...(type ? { 'content-type': type } : {}) },
+      body: body === undefined ? undefined : file ? body : JSON.stringify(body),
     });
   } catch {
     throw new RequestError('OFFLINE', 'No se puede conectar. Comprueba que Tixora Studio sigue abierto.');
@@ -31,21 +35,46 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return data as T;
 }
 
-/** <img src> no puede enviar el token: las imágenes se descargan aquí. */
-async function blob(url: string): Promise<Blob> {
+/** <img src> y <video src> no pueden enviar el token: los ficheros se descargan aquí. */
+async function blob(url: string, missing: string): Promise<Blob> {
   const res = await send('GET', url);
-  if (!res.ok) throw new RequestError('NOT_FOUND', 'Imagen no disponible.');
+  if (!res.ok) {
+    const error = ((await res.json().catch(() => null)) as ApiError | null)?.error;
+    throw new RequestError(error?.code ?? 'NOT_FOUND', error?.message ?? missing);
+  }
   return res.blob();
 }
 
+const project = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
+
+export interface NewProject {
+  encargo: string;
+  diseno: string;
+  duracionS: number;
+  voz: { id: string } | null;
+  musica: boolean;
+  subtitulos: boolean;
+}
+
 export const api = {
+  voices: () => request<VoiceList>('GET', '/api/voices'),
+  projects: () => request<ProjectList>('GET', '/api/projects'),
+  project: (id: string) => request<ProjectView>('GET', project(id)),
+  createProject: (data: NewProject) => request<ProjectView>('POST', '/api/projects', data),
+  attach: (id: string, file: File) =>
+    request<ProjectView>('PUT', `${project(id)}/attachments?name=${encodeURIComponent(file.name)}`, file),
+  removeDraft: (id: string) => request<{ ok: true }>('DELETE', project(id)),
+  generate: (id: string) => request<ProjectView>('POST', `${project(id)}/generate`),
+  cancel: (id: string) => request<ProjectView>('POST', `${project(id)}/cancel`),
+  retry: (id: string) => request<ProjectView>('POST', `${project(id)}/retry`),
+  video: (id: string) => blob(`${project(id)}/video`, 'Vídeo no disponible.'),
   designs: () => request<DesignList>('GET', '/api/designs'),
   designImage: (folder: string, path: string) =>
-    blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`),
+    blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),
   settings: () => request<Settings>('GET', '/api/settings'),
   saveKey: (provider: Provider, key: string) => request<Settings>('PUT', `/api/settings/keys/${provider}`, { key }),
   deleteKey: (provider: Provider) => request<Settings>('DELETE', `/api/settings/keys/${provider}`),
   saveDesignsDir: (path: string, create = false) => request<Settings>('PUT', '/api/settings/designs-dir', { path, create }),
   folders: (path: string) => request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),
 };
-export type { DesignList, DesignSummary, FolderListing, Provider, Settings };
+export type { DesignList, DesignSummary, FolderListing, ProjectState, ProjectView, Provider, Settings };

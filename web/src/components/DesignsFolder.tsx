@@ -20,6 +20,7 @@ export function DesignsFolder({ settings }: { settings: Settings }) {
     mutationFn: ({ path, create }: { path: string; create?: boolean }) => api.saveDesignsDir(path, create),
     onSuccess: (data) => {
       setValue('path', data.designsDir ?? '');
+      for (const key of ['designs', 'projects']) void queryClient.invalidateQueries({ queryKey: [key] });
       return queryClient.invalidateQueries({ queryKey: ['settings'] });
     },
   });

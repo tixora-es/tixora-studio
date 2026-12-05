@@ -86,3 +86,29 @@
 }
 /* Botón: #528cbb (Figma) solo cuando el texto es "grande" (≥ 24 px) a ≥ 1728 px; por debajo, --capsule para mantener AA */
 @media (min-width: 1728px) { .ct-btn { background: #528cbb; } .ct-btn:hover:not(:disabled) { background: #3a74a4; } }
+
+/* Móvil: medidas de .ct-page (/contacto, app/globals.css F160). --k = 1px a 440 (escala hasta 480).
+   Único cambio: en la web el navbar flota sobre la sección (padding-top 112px); aquí ocupa sus 60px, así que quedan 52px. */
+@media (max-width: 699px) {
+  .ct-page { --k: calc(min(100vw, 480px) / 440); --kp: clamp(18px, calc(24 * var(--k)), 28px); }
+  .ct-page { padding: 52px var(--kp) calc(90 * var(--k)); }
+  .ct-page .ct-grid { margin-top: 38px; gap: calc(63 * var(--k)); }
+  .ct-page .ct-corner { margin-left: -2px; position: relative; top: 3px; }
+  .ct-page .ct-title { font-size: max(40px, calc(54.6 * var(--k))); line-height: .9; }
+  .ct-page .ct-lead { margin-top: calc(22 * var(--k)); max-width: calc(308 * var(--k)); font-size: max(18px, calc(22.4 * var(--k))); line-height: 1; }
+  .ct-page .ct-direct { margin-top: calc(37 * var(--k)); }
+  .ct-page .ct-table { margin-top: calc(5 * var(--k)); }
+  .ct-page .ct-row { min-height: calc(72 * var(--k)); padding: 0; font-size: max(17px, calc(22.2 * var(--k))); line-height: 1.1; }
+  .ct-page .ct-diag { margin-top: calc(22 * var(--k)); font-size: max(13px, calc(13.9 * var(--k))); line-height: calc(20.5 * var(--k)); letter-spacing: 0; }
+  .ct-page .ct-form-title { font-size: max(26px, calc(32.6 * var(--k))); }
+  .ct-page .ct-form { margin-top: calc(23 * var(--k)); }
+  .ct-page .ct-fields { gap: calc(23 * var(--k)) 0; grid-template-columns: minmax(0, 1fr); }
+  .ct-page .ct-field { min-height: calc(41 * var(--k)); font-size: max(16px, calc(17.7 * var(--k))); }
+  .ct-page .ct-textarea { min-height: calc(121 * var(--k)); padding: calc(14 * var(--k)); font-size: max(13px, calc(14 * var(--k))); }
+  .ct-page .ct-bottom { margin-top: calc(25 * var(--k)); gap: calc(33 * var(--k)); }
+  .ct-page .ct-btn { width: max(calc(212 * var(--k)), 200px); min-width: 0; min-height: calc(36 * var(--k)); padding: 0 calc(6 * var(--k)) 0 calc(17 * var(--k)); font-size: max(16px, calc(19.5 * var(--k))); letter-spacing: -0.02em; }
+  .ct-page .ct-btn-box { width: calc(24 * var(--k)); height: calc(24 * var(--k)); }
+  .ct-page .ct-btn-box img { width: calc(14 * var(--k)); height: auto; }
+  .ct-page .ct-resp { font-size: max(13px, calc(14.8 * var(--k))); line-height: 1.2; letter-spacing: 0; }
+  .ct-page .ct-priv { font-size: max(11px, calc(12.9 * var(--k))); line-height: 1.2; letter-spacing: -0.01em; margin-top: 2px; }
+}

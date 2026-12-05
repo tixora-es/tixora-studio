@@ -133,6 +133,10 @@ export class ProjectStore {
     return this.save({ ...this.read(id), ...patch });
   }
 
+  remove(id: string): void {
+    rmSync(this.dir(id), { recursive: true, force: true });
+  }
+
   /** Los más recientes primero; los ilegibles se omiten (no se tocan). */
   list(): Project[] {
     const base = this.base();

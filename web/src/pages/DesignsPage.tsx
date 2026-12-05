@@ -1,24 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { motion, useReducedMotion } from 'framer-motion';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { LinkButton } from '../components/Button';
 import { api, RequestError, type DesignSummary } from '../lib/api';
-import { reveal, revealReduced, stagger } from '../lib/motion';
+import { ErrorBox, Loading, Page } from '../components/Page';
+import { Sample } from '../components/Sample';
 
 const TYPES = { video: 'Vídeo', historia: 'Historias', carrusel: 'Carrusel' } as const;
-
-function Sample({ folder, path, alt }: { folder: string; path: string; alt: string }) {
-  // gcTime 0 + sin staleTime: si cambia el fichero, se vuelve a leer.
-  const { data } = useQuery({ queryKey: ['design-image', folder, path], queryFn: () => api.designImage(folder, path), gcTime: 0 });
-  const [url, setUrl] = useState<string>();
-  useEffect(() => {
-    if (!data) return;
-    const next = URL.createObjectURL(data);
-    setUrl(next);
-    return () => URL.revokeObjectURL(next);
-  }, [data]);
-  return <div className="ds-shot">{url && <img src={url} alt={alt} />}</div>;
-}
 
 function Card({ design }: { design: DesignSummary }) {
   const { folder, info, samples, errors } = design;
@@ -54,53 +41,41 @@ function Card({ design }: { design: DesignSummary }) {
         {info.colores.map((color, i) => <span key={i} style={{ background: color }} />)}
       </p>
       <p className="ds-desc">{info.descripcion}</p>
+      {info.video
+        ? <a className="ct-again ds-use" href={`/crear?diseno=${encodeURIComponent(folder)}`}>Crear un vídeo con este diseño →</a>
+        : <p className="ds-meta font-label">Historias y carruseles: próximamente</p>}
     </li>
   );
 }
 
 export function DesignsPage() {
   const { data, error, refetch, isFetching } = useQuery({ queryKey: ['designs'], queryFn: api.designs });
-  const item = useReducedMotion() ? revealReduced : reveal;
   const noFolder = error instanceof RequestError && error.code === 'NO_DESIGNS_DIR';
   const invalid = data?.designs.filter((d) => !d.ok).length ?? 0;
+  const count = data && `${data.designs.length === 1 ? '1 diseño' : `${data.designs.length} diseños`} en tu carpeta${invalid > 0 ? `, ${invalid} con errores` : ''}.`;
 
   return (
-    <section className="ct" aria-labelledby="designs-title">
-      <motion.div variants={stagger(0.1)} initial="hidden" animate="show">
-        <motion.p variants={item} className="ct-eyebrow font-label">[ DISEÑOS ]</motion.p>
-        <motion.div variants={item} className="ds-head">
-          <h1 id="designs-title" className="ct-title">
-            Tus estilos
-            <img src="/corner-cian.svg" alt="" aria-hidden="true" className="ct-corner" width={21} height={21} />
-          </h1>
-          {data && (
-            <p className="ct-lead">
-              {data.designs.length === 1 ? '1 diseño' : `${data.designs.length} diseños`} en tu carpeta
-              {invalid > 0 && `, ${invalid} con errores`}.
-            </p>
-          )}
-          <LinkButton onClick={() => refetch()} disabled={isFetching}>Volver a leer la carpeta</LinkButton>
-        </motion.div>
-        {error && (
-          <div role="alert" className="ct-submit-err">
-            <p className="ct-submit-err-t">{noFolder ? 'Falta la carpeta de diseños' : 'No se han podido cargar los diseños'}</p>
-            <p className="ct-submit-err-m">{error.message}</p>
-            <a href="/ajustes" className="ct-again">Ir a Ajustes</a>
-          </div>
-        )}
-        {!data && !error && <p role="status" className="ct-lead">Cargando…</p>}
-        {data && data.designs.length === 0 && (
-          <p className="ct-diag">
-            <strong>La carpeta está vacía.</strong> Descomprime en ella tus diseños (una carpeta por estilo, cada una con su
-            diseno.json).
-          </p>
-        )}
-        {data && (
-          <ul className="ds-grid">
-            {data.designs.map((design) => <Card key={design.folder} design={design} />)}
-          </ul>
-        )}
-      </motion.div>
-    </section>
+    <Page eyebrow="DISEÑOS" title="Tus estilos" lead={count}>
+      <p className="pg-tools">
+        <LinkButton onClick={() => refetch()} disabled={isFetching}>Volver a leer la carpeta</LinkButton>
+      </p>
+      {error && (
+        <ErrorBox title={noFolder ? 'Falta la carpeta de diseños' : 'No se han podido cargar los diseños'} error={error}>
+          <a href="/ajustes" className="ct-again">Ir a Ajustes</a>
+        </ErrorBox>
+      )}
+      {!data && !error && <Loading />}
+      {data && data.designs.length === 0 && (
+        <p className="ct-diag">
+          <strong>La carpeta está vacía.</strong> Descomprime en ella tus diseños (una carpeta por estilo, cada una con su
+          diseno.json).
+        </p>
+      )}
+      {data && (
+        <ul className="ds-grid">
+          {data.designs.map((design) => <Card key={design.folder} design={design} />)}
+        </ul>
+      )}
+    </Page>
   );
 }

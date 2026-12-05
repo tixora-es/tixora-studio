@@ -44,9 +44,40 @@ export interface DesignSummary {
     alto: number;
     tipos: ('video' | 'historia' | 'carrusel')[];
     colores: string[];
+    /** Opciones de vídeo que el diseño admite; ausente si no sirve para vídeos. */
+    video?: { voz: boolean; musica: boolean };
   };
 }
 
 export interface DesignList {
   designs: DesignSummary[];
+}
+
+export type ProjectState =
+  | 'borrador' | 'en_cola' | 'planificando' | 'voz' | 'renderizando' | 'completado' | 'error' | 'cancelado';
+
+/** Lo que la web usa de un proyecto. */
+export interface ProjectView {
+  id: string;
+  creado: string;
+  titulo: string | null;
+  encargo: string;
+  diseno: string;
+  duracionS: number;
+  voz: { id: string } | null;
+  musica: boolean;
+  subtitulos: boolean;
+  adjuntos: { file: string; name: string; type: 'imagen' | 'video' | 'texto'; size: number }[];
+  estado: ProjectState;
+  progreso: number;
+  error: string | null;
+  salidas: string[];
+}
+
+export interface ProjectList {
+  projects: ProjectView[];
+}
+
+export interface VoiceList {
+  voices: { id: string; nombre: string }[];
 }

@@ -45,11 +45,17 @@ export async function addAttachment(store: ProjectStore, id: string, rawName: un
   const limit = new Transform({
     transform(chunk: Buffer, _enc, done) {
       size += chunk.length;
-      done(size > kind.max ? new HttpError(413, 'TOO_LARGE', `El fichero supera ${kind.max / MB} MB.`) : null, chunk);
+      // Pasado el límite se sigue leyendo sin escribir: cortar la petición impediría responder.
+      if (size > kind.max) done();
+      else done(null, chunk);
     },
   });
   try {
     await pipeline(body, limit, createWriteStream(tmp, { flags: 'wx' }));
+    if (size > kind.max) {
+      const max = kind.max >= MB ? `${kind.max / MB} MB` : `${kind.max / 1024} KB`;
+      throw new HttpError(413, 'TOO_LARGE', `El fichero supera ${max}.`);
+    }
     const handle = await open(tmp);
     const head = Buffer.alloc(64);
     const { bytesRead } = await handle.read(head, 0, 64, 0).finally(() => handle.close());
