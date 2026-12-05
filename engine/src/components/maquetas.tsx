@@ -111,8 +111,7 @@ const Entra: React.FC<{ at: number; children: React.ReactNode; style?: React.CSS
 /** Momentos (s) de la maqueta, los mismos que usan los efectos de sonido. */
 const useMomentos = (componente: string, props: object) => {
   const sc = useScene();
-  const ciclo = useCiclo();
-  return eventosDe(componente, props as Record<string, unknown>, ciclo?.periodoS ?? sc.duracionS).map((e) => e.enS);
+  return eventosDe(componente, props as Record<string, unknown>, sc.duracionS).map((e) => e.enS);
 };
 
 const Visto: React.FC<{ size: number; color: string }> = ({ size, color }) => (
@@ -291,9 +290,8 @@ export const Llamada: React.FC<z.infer<typeof LlamadaProps>> = (p) => {
   const t = useT();
   const at = useMomentos("llamada", p);
   const sc = useScene();
-  const ciclo = useCiclo();
   const u = ui.u;
-  const periodo = ciclo?.periodoS ?? sc.duracionS;
+  const periodo = sc.duracionS;
   // Fase periódica: la onda empalma al repetir.
   const fase = (t / periodo) * Math.PI * 2 * Math.round(periodo * 1.6);
   return (
@@ -511,10 +509,9 @@ export const RelojArena: React.FC<z.infer<typeof RelojArenaProps>> = (p) => {
   const th = useTheme();
   const t = useT();
   const sc = useScene();
-  const ciclo = useCiclo();
   const salida = useSalida();
   const u = ui.u;
-  const periodo = ciclo?.periodoS ?? sc.duracionS;
+  const periodo = sc.duracionS;
   const k = prog(t, 0.3, Math.max(0.5, periodo * 0.7)) * salida;
   const valor = Math.round(p.desde + (p.hasta - p.desde) * k);
   const { acento } = th.tema.colores;

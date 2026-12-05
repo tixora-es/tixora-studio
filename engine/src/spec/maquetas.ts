@@ -111,7 +111,11 @@ export interface Evento {
   enS: number;
 }
 
-/** Momentos de una maqueta. `duracionS`: la de la escena (o el periodo del bucle); los eventos se reparten dentro. */
+const SALIDA_BUCLE_S = 0.4;
+/** Opacidad al final de cada vuelta de un bucle. `tS`: tiempo local de una escena que empieza en `desdeS` dentro del periodo. */
+export const salidaBucle = (periodoS: number, desdeS: number, tS: number) => Math.max(0, Math.min(1, (periodoS - desdeS - tS) / SALIDA_BUCLE_S));
+
+/** Momentos de una maqueta. `duracionS`: la de su escena (también en un bucle); los eventos se reparten dentro. */
 export const eventosDe = (componente: string, props: Record<string, unknown>, duracionS: number): Evento[] => {
   const largo = (k: string) => (Array.isArray(props[k]) ? (props[k] as unknown[]).length : 0);
   /** `n` eventos entre 0,4 s y el 70 % de la escena, nunca más separados que `max`. */
@@ -124,7 +128,7 @@ export const eventosDe = (componente: string, props: Record<string, unknown>, du
     case "buscador": return reparto(largo("resultados"), "tick", 0.3, Math.min(1.8, duracionS * 0.4));
     case "llamada": return reparto(largo("frases"), "pop", 0.9, 0.9);
     case "checklist": return [...reparto(largo("items"), "tick", 0.7, 0.7), fin("ding")];
-    case "hoja_calculo": return [...serie(largo("errores"), Math.min(1.6, duracionS * 0.4), 0.2, "error")];
+    case "hoja_calculo": return reparto(largo("errores"), "error", 0.2, Math.min(1.6, duracionS * 0.4));
     case "factura_contabilidad": return [...reparto(largo("campos"), "tick", 0.5, 0.9), fin("ding")];
     case "web_montandose": return [...reparto(largo("pasos"), "pop", 1.2, 0.8), fin("ding")];
     case "reloj_arena": return [];

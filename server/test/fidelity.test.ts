@@ -1,5 +1,5 @@
 // Fidelidad 2D: maquetas, bucle, sonidos, continuidad y ajustes de estilo. Sin render ni proveedores.
-import { COMPONENTES_META, eventosDe, MAQUETAS, validateSpec } from '@studio-local/engine/spec';
+import { COMPONENTES_META, eventosDe, MAQUETAS, salidaBucle, validateSpec } from '@studio-local/engine/spec';
 import { describe, expect, it } from 'vitest';
 import { parseLoose, type Design } from '../src/design.js';
 import { assemblePiece, duckingEnvelope, type PieceInput } from '../src/video/assemble.js';
@@ -64,6 +64,27 @@ describe('bucle y sonidos', () => {
     expect(dings.map((e) => Math.round((e.enS % 5) * 10))).toEqual([38, 38, 38]);
     expect(dings[0]!.src).toContain('ding.wav');
     expect(spec.logo.monocromoEnOscuro).toBe(true);
+  });
+
+  it.each([2, 3])('con %i escenas, cada maqueta reparte sus eventos dentro de la suya y se desvanece al final de la vuelta', (n) => {
+    const scene = { ...piece.escenas[0]!, props: { items: ['Uno', 'Dos', 'Tres', 'Cuatro'] } };
+    const spec = assemblePiece(input({ piece: { ...piece, escenas: Array.from({ length: n }, () => scene) } }));
+    expect(spec.escenas).toHaveLength(n);
+    // Por vuelta y escena: 4 marcas y un cierre, en los instantes que dibuja el motor.
+    const expected = [0, 1, 2].flatMap((lap) =>
+      spec.escenas.flatMap((s) =>
+        eventosDe(s.componente, s.props, s.hastaS - s.desdeS).map((e) => {
+          expect(e.enS).toBeLessThan(s.hastaS - s.desdeS);
+          return lap * 5 + s.desdeS + e.enS;
+        }),
+      ),
+    );
+    expect(expected).toHaveLength(3 * n * 5);
+    expect(spec.audio.efectos).toHaveLength(expected.length);
+    spec.audio.efectos.forEach((e, i) => expect(e.enS).toBeCloseTo(expected[i]!, 2));
+    const last = spec.escenas.at(-1)!;
+    expect(salidaBucle(5, last.desdeS, last.hastaS - last.desdeS)).toBe(0);
+    expect(salidaBucle(5, last.desdeS, 0)).toBe(1);
   });
 
   it('sin bucle en imágenes, con voz o si la duración no llega a un periodo', () => {

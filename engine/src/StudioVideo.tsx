@@ -3,7 +3,7 @@ import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, useVideoConfig } from 
 import { FinalBloque, InicioBloque } from "./components/flujo";
 import { Adornos, franjaDe } from "./kit/adornos";
 import { Ambiente } from "./kit/ambiente";
-import { CicloProvider, useSalida } from "./kit/ciclo";
+import { CicloProvider, useCiclo, useSalida } from "./kit/ciclo";
 import { ambienteDe } from "./kit/estilo";
 import { REGISTRO } from "./components/registry";
 import { AudioLayer } from "./kit/audio";
@@ -59,6 +59,7 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
   const C = def.component;
   const { w, h } = th.canvas;
   const salida = useSalida(escena.desdeS);
+  const ciclo = useCiclo();
   const noche = (parsed.props as { noche?: unknown }).noche === true;
   const ambiente = noche ? "noche" : ambienteDe(th.tema);
   // El fondo animado solo sustituye al fondo base: una escena con color propio lo conserva.
@@ -95,7 +96,7 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
       {escena.adornos && <Adornos spec={spec} adornos={escena.adornos} durS={durF / fps} desdeS={escena.desdeS} fija={fija} />}
     </>
   );
-  return (
+  const cuerpo = (
     <SceneProvider value={sv}>
       <div style={{ ...abs, ...inE.wrap }}>
         <div style={{ ...abs, ...outE.wrap }}>
@@ -116,6 +117,8 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
       </div>
     </SceneProvider>
   );
+  // Las piezas de la escena saben cuánto queda de la vuelta aunque la escena no empiece en 0.
+  return ciclo ? <CicloProvider value={{ periodoS: ciclo.periodoS, desdeS: escena.desdeS }}>{cuerpo}</CicloProvider> : cuerpo;
 };
 
 const SceneShell: React.FC<{ spec: VideoSpec; escena: Escena; fromF: number; durF: number; entra: TrInfo | null; sale: TrInfo | null }> = ({ spec, escena, fromF, durF, entra, sale }) => (

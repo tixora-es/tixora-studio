@@ -143,7 +143,7 @@ function mockupSounds(
 ) {
   return Array.from({ length: loop?.repeticiones ?? 1 }, (_, lap) =>
     scenes.flatMap((scene) =>
-      eventosDe(scene.componente, scene.props, loop?.periodoS ?? scene.hastaS - scene.desdeS).flatMap((event) => {
+      eventosDe(scene.componente, scene.props, scene.hastaS - scene.desdeS).flatMap((event) => {
         const sound = soundFor(design, event.tipo);
         const enS = round(lap * (loop?.periodoS ?? 0) + scene.desdeS + event.enS);
         return sound ? [{ ...sound, tipo: event.tipo, enS }] : [];
