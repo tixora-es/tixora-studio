@@ -1,6 +1,6 @@
 // Único punto de acceso HTTP: añade el token de sesión.
 import type {
-  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, Settings, VoiceList,
+  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, VoiceList,
 } from '../../../server/src/api-types';
 
 export class RequestError extends Error {
@@ -72,7 +72,7 @@ export const api = {
   designImage: (folder: string, path: string) =>
     blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),
   settings: () => request<Settings>('GET', '/api/settings'),
-  saveKey: (provider: Provider, key: string) => request<Settings>('PUT', `/api/settings/keys/${provider}`, { key }),
+  saveKey: (provider: Provider, key: string) => request<SavedKey>('PUT', `/api/settings/keys/${provider}`, { key }),
   deleteKey: (provider: Provider) => request<Settings>('DELETE', `/api/settings/keys/${provider}`),
   saveDesignsDir: (path: string, create = false) => request<Settings>('PUT', '/api/settings/designs-dir', { path, create }),
   folders: (path: string) => request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),

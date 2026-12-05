@@ -22,6 +22,8 @@ beforeAll(async () => {
   const app = createApp({
     config: new ConfigStore(dir), secrets: new SecretStore(dir), token: TOKEN,
     port: () => port, webDir, appRoot: path.join(tmp, 'app'),
+    // Sin `check`: guardar una clave en las pruebas no llama a ningún proveedor.
+    providers: { planner: { plan: async () => ({}) } },
   });
   server = http.createServer(app);
   await new Promise<void>((r) => server.listen(0, '127.0.0.1', r));

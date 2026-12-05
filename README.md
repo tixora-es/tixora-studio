@@ -1,33 +1,162 @@
-# Tixora Studio (local)
+<p align="center">
+  <img src="docs/img/cabecera.png" alt="Tixora Studio: vídeos verticales generados en tu propio equipo" width="100%">
+</p>
 
-Aplicación local, sin login, para Windows, macOS y Linux. Requisito: Node 22.12 o superior.
+<p align="center">
+  <b>App local para crear vídeos verticales: describes lo que quieres, eliges un diseño y se genera en tu ordenador.</b><br>
+  Sin cuentas, sin servidor propio, sin Docker ni base de datos. Pones tus claves de OpenAI y ElevenLabs.
+</p>
 
-    npm run setup
-    npm start
+<p align="center">
+  <img src="docs/img/terminal.png" alt="Terminal al arrancar Tixora Studio" width="720">
+</p>
 
-La consola muestra la URL (solo 127.0.0.1; el puerto se elige al azar la primera vez y se reutiliza).
-Si el puerto guardado lo ocupa otro programa: `npm start -- --new-port`.
+## Cómo funciona
 
-`npm run setup` descarga además el navegador de render (unos 100 MB; en Linux puede necesitar bibliotecas del sistema,
-ver https://www.remotion.dev/docs/miscellaneous/linux-dependencies). El render usa Remotion, que tiene licencia propia:
-https://www.remotion.dev/license.
+1. Escribes el encargo y, si quieres, adjuntas imágenes, vídeos o textos.
+2. OpenAI escribe el guion como datos validados (nunca código) y ElevenLabs pone la voz, si la pides.
+3. El motor (Remotion) monta el vídeo en tu equipo con los colores, tipografías, logo y transiciones de tu diseño.
 
-## Primeros pasos
+![Fotogramas de dos vídeos hechos con los diseños de ejemplo](docs/img/fotogramas.png)
 
-Al abrir la URL, la aplicación te guía y te dice qué falta:
+<sub>Capturas de este README tomadas con proveedores simulados (el guion es de prueba) y con diseños ficticios. El render es real.</sub>
 
-1. **Claves.** OpenAI (platform.openai.com, apartado API keys) escribe el guion; ElevenLabs (elevenlabs.io, tu perfil, API keys) pone la voz.
-2. **Carpeta de diseños.** Elige una carpeta aparte y descomprime dentro tus diseños. Si está vacía, no se puede generar.
-3. **Crear.** Describe el vídeo, elige diseño y opciones, y genera. Desde la pantalla del vídeo se sigue el progreso, se cancela, se reintenta, se reproduce y se descarga.
+## Requisitos
 
-La clave de ElevenLabs solo es imprescindible para los vídeos con voz.
+- [Git](https://git-scm.com/downloads)
+- [Node.js](https://nodejs.org/) **22.12 o superior**
+- Conexión a internet para instalar y para llamar a OpenAI y ElevenLabs
+- Una clave de OpenAI y, para vídeos con voz, otra de ElevenLabs
 
-## Vídeos
+## Instalación
 
-Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/` (`proyecto.json`, adjuntos, guion, voz y `salidas/video-vN.mp4`).
-La cola genera un vídeo cada vez y se reanuda al volver a arrancar. Al reintentar se reutilizan el guion y la voz ya pagados cuando es posible.
+Un comando por línea (así funciona igual en PowerShell, CMD y bash). Cambia `<URL-del-repositorio>` por la dirección que muestra el botón **Code** de esta página.
 
-La interfaz usa esta API local:
+```
+git clone <URL-del-repositorio> tixora-studio
+cd tixora-studio
+npm run setup
+npm start
+```
+
+`npm run setup` instala las dependencias, compila y descarga el navegador de render (unos 100 MB). La salida detallada queda en `logs/setup.log`; si algo falla, verás el paso y las últimas líneas.
+
+## Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm start` | Arranca en segundo plano, muestra la URL y te devuelve la consola. Si ya estaba en marcha, no lo duplica |
+| `npm run status` | Dice si está en marcha y en qué URL |
+| `npm stop` | Lo para (y cualquier render en curso, que se reanuda al volver a arrancar) |
+| `npm run setup` | Instalar o actualizar (después de `git pull`; antes, `npm stop`) |
+| `npm start -- --new-port` | Elegir otro puerto si el guardado lo ocupa otro programa |
+| `npm start -- --foreground` | Arrancar en primer plano, con la salida en la consola |
+
+El registro del servidor es `servidor.log`, en la carpeta de configuración (ver [Seguridad](#seguridad)). La terminal respeta `NO_COLOR` y usa ASCII en consolas sin Unicode.
+
+### Notas por sistema
+
+| Sistema | Estado |
+|---|---|
+| **Windows** | El autor lo ha probado en Windows. El arranque en segundo plano (`npm start` / `npm stop`) es nuevo y aún no se ha verificado allí. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
+| **macOS** | **Sin probar** |
+| **Linux** | Probado durante el desarrollo. El navegador de render puede necesitar [bibliotecas del sistema](https://www.remotion.dev/docs/miscellaneous/linux-dependencies) |
+
+## Primer uso
+
+Abre la URL. La aplicación te guía y no deja generar hasta que esté lo necesario.
+
+![Pantalla de primeros pasos](docs/img/primer-uso.png)
+
+### 1. Pon tus claves
+
+![Ajustes con las claves guardadas](docs/img/ajustes.png)
+
+**OpenAI** (escribe el guion)
+1. Entra en [platform.openai.com/api-keys](https://platform.openai.com/api-keys) y crea una clave (empieza por `sk-`).
+2. Necesitas saldo o facturación activa. Si restringes la clave, permite las peticiones a los modelos.
+
+**ElevenLabs** (pone la voz; solo hace falta en vídeos con voz)
+1. En [elevenlabs.io](https://elevenlabs.io), abre tu perfil, apartado **API Keys**, y crea una (las actuales empiezan por `sk_`).
+2. Si limitas los permisos, activa al menos **Voices: Read** y **Text to Speech**.
+3. Las voces que verás son las de tu cuenta. En el plan gratuito algunas voces no se pueden usar por API.
+
+Al guardar, la clave se comprueba sin gastar créditos (listando modelos o voces). Esa prueba no garantiza que quede saldo ni permiso para generar audio; si algo falla después, el mensaje dice el motivo.
+
+### 2. Elige la carpeta de diseños
+
+Es tu "base de datos": guarda los estilos y todo lo que crees. Elige una carpeta aparte (puede estar sincronizada) y descomprime dentro tus diseños, una carpeta por estilo:
+
+```
+MisDiseños/
+  ejemplo-lumbre/
+    diseno.json
+    fuentes/  marca/  audio/  muestras/
+```
+
+**Para probar:** copia las dos carpetas de [`examples/disenos/`](examples/disenos) dentro de tu carpeta. Son ficticias (una panadería y un club de astronomía inventados). Si la carpeta está vacía, la aplicación lo indica y no deja generar.
+
+![Galería de diseños](docs/img/disenos.png)
+
+### 3. Crea
+
+Describe el vídeo, elige diseño, duración (máximo 60 s), voz y opciones, y genera. Puedes seguir el progreso, cancelar, reintentar, reproducir y descargar.
+
+| Crear | Resultado |
+|---|---|
+| ![Formulario de creación](docs/img/crear.png) | ![Vídeo terminado](docs/img/video.png) |
+
+Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/`. La cola genera un vídeo cada vez.
+
+## Seguridad
+
+> **No hay login.** Está pensada para tu ordenador personal. No la uses en equipos compartidos ni la expongas a la red.
+
+- Solo escucha en `127.0.0.1`, valida `Host` y `Origin`, y la API exige un token que cambia en cada arranque. Otros usuarios o programas del mismo equipo pueden acceder a `127.0.0.1`.
+- Las claves se guardan cifradas (AES-256-GCM) en `secrets.json`; la clave de cifrado está en `master.key`, en la misma carpeta. El cifrado evita exposiciones accidentales, no protege frente a quien ya pueda leer tu carpeta de usuario.
+- De tus diseños no se ejecuta nada y los SVG se sanean.
+- **Qué sale de tu equipo:** el encargo, las imágenes y textos adjuntos y la descripción del diseño van a OpenAI; la narración, a ElevenLabs. Ambos cobran según su tarifa.
+
+| Sistema | Carpeta de configuración |
+|---|---|
+| Windows | `%APPDATA%\TixoraStudioLocal` |
+| macOS | `~/Library/Application Support/TixoraStudioLocal` |
+| Linux | `~/.config/tixora-studio-local` (respeta `XDG_CONFIG_HOME`) |
+
+Se puede cambiar con `TIXORA_STUDIO_CONFIG_DIR`. El modelo de OpenAI, con `TIXORA_STUDIO_OPENAI_MODEL`.
+
+## Estado del proyecto
+
+Es una primera versión. Esto es lo que hay y lo que no:
+
+| | Estado |
+|---|---|
+| Vídeo vertical u otros formatos del diseño, hasta 60 s | Funciona |
+| Voz, subtítulos, música del diseño, adjuntos | Funciona |
+| Historias (series) y carruseles | Hoja de ruta |
+| Mayor fidelidad a cada diseño | Hoja de ruta |
+| Escenas voxel generadas por encargo | Hoja de ruta |
+| Especiales (panorama, curso, 3D pre-renderizado, objetos con transparencia) | Hoja de ruta |
+
+## Licencias
+
+- **Remotion:** el render usa [Remotion](https://www.remotion.dev), que **tiene licencia propia**. Es gratuita para particulares y equipos pequeños y de pago para empresas a partir de cierto tamaño. Comprueba tu caso en [remotion.dev/license](https://www.remotion.dev/license).
+- **Fuentes:** Figtree, Questrial y Space Mono, bajo SIL Open Font License 1.1 (textos en [`web/src/assets/fonts/`](web/src/assets/fonts)).
+- **Código:** todavía no se ha publicado una licencia. El nombre y el logotipo de Tixora pertenecen a Tixora.
+
+## Desarrollo
+
+```
+npm run typecheck
+npm test
+```
+
+Prueba con render real: variable `STUDIO_TEST_RENDER=1` al ejecutar `npm test`. Para ver la salida completa de npm, añade `--loglevel=notice`.
+
+Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` ([contrato, composición y render](engine/README.md)), `scripts/` (instalación y control en Node, sin bash).
+
+<details>
+<summary>API local y formato de los diseños</summary>
 
 | Ruta (`/api`) | Qué hace |
 |---|---|
@@ -38,39 +167,6 @@ La interfaz usa esta API local:
 | `DELETE /projects/:id` | Borrar un borrador |
 | `GET /projects` · `/projects/:id` · `/projects/:id/video` | Estado, progreso y descarga |
 
-El encargo, las imágenes y textos adjuntos y la descripción del diseño se envían a OpenAI; la narración, a ElevenLabs.
-El modelo de OpenAI se puede cambiar con `TIXORA_STUDIO_OPENAI_MODEL`.
+Diseño: `<carpeta>/<id>/diseno.json` (formato `tixora-diseno/1`). El nombre de la carpeta debe coincidir con el `id`. Las rutas son relativas, con `/`, y no pueden salir de la carpeta del diseño (tampoco con enlaces).
 
-## Dónde se guarda la configuración
-
-| Sistema | Carpeta |
-|---|---|
-| Windows | `%APPDATA%\TixoraStudioLocal` |
-| macOS | `~/Library/Application Support/TixoraStudioLocal` |
-| Linux | `$XDG_CONFIG_HOME/tixora-studio-local` (por defecto `~/.config/...`) |
-
-Se puede cambiar con la variable `TIXORA_STUDIO_CONFIG_DIR`.
-
-## Seguridad
-
-- Solo escucha en 127.0.0.1; valida `Host` y `Origin`; la API exige un token que cambia en cada arranque.
-- Las claves se guardan cifradas (AES-256-GCM) en `secrets.json`, con la clave de cifrado en `master.key`
-  en la misma carpeta y permisos solo para tu usuario. El cifrado evita exposiciones accidentales; no
-  protege frente a alguien que ya pueda leer tu carpeta de usuario.
-- No hay login: otros usuarios o programas del mismo equipo pueden acceder a 127.0.0.1.
-
-## Desarrollo
-
-    npm run typecheck
-    npm test
-
-Prueba con render real: variable `STUDIO_TEST_RENDER=1` al ejecutar `npm test`.
-
-Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (contrato Zod, composición y render),
-`scripts/` (instalación y arranque en Node, sin bash).
-
-## Carpeta de diseños
-
-`<carpeta>/<id>/diseno.json` (formato `tixora-diseno/1`) con `fuentes/`, `audio/`, `marca/` y `muestras/`. El nombre de la
-carpeta debe coincidir con el `id`. Las rutas son relativas, con `/`, y no pueden salir de la carpeta del diseño (tampoco
-con enlaces). Nada de la carpeta se ejecuta y los SVG se sanean antes de mostrarse. En Windows no se admiten rutas de red.
+</details>

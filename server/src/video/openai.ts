@@ -8,6 +8,15 @@ export function openAiPlanner(options: HttpOptions & { model?: string; baseUrl?:
   const model = options.model || DEFAULT_OPENAI_MODEL;
   const base = options.baseUrl ?? 'https://api.openai.com';
   return {
+    async check(apiKey) {
+      await providerJson(
+        'OpenAI',
+        `${base}/v1/models`,
+        { headers: { authorization: `Bearer ${apiKey}` } },
+        { ...options, timeoutMs: options.timeoutMs ?? 10_000 },
+        0,
+      );
+    },
     async plan({ apiKey, system, user, images, schema, signal }: PlanRequest) {
       const content = images.length
         ? [{ type: 'text', text: user }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))]

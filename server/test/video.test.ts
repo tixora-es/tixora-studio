@@ -454,7 +454,7 @@ describe('proveedores (fetch simulado)', () => {
     expect(await planner.plan(request)).toEqual({ a: 1 });
     expect(JSON.parse(fetch.mock.calls[1]![1].body).response_format.json_schema.strict).toBe(true);
     fetch.mockResolvedValue(json({ error: OPENAI_KEY }, 401));
-    await expect(planner.plan(request)).rejects.toThrow(/^OpenAI ha rechazado la clave\. Revísala en Ajustes\.$/);
+    await expect(planner.plan(request)).rejects.toThrow(/^OpenAI ha rechazado la clave \(401\)\. Revísala en Ajustes\.$/);
   });
 
   it('ElevenLabs: voces de la cuenta, palabras y sin reintentar la locución', async () => {

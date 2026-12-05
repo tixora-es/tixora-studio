@@ -6,16 +6,24 @@ import { api, type Provider, type Settings } from '../lib/api';
 import { Button, LinkButton } from './Button';
 
 const schema = z.object({
-  key: z.string().trim().min(12, 'La clave es demasiado corta.').max(512, 'La clave es demasiado larga.')
-    .regex(/^\S*$/, 'La clave no puede tener espacios.'),
+  // El servidor limpia comillas y `NOMBRE=` antes de validar el formato.
+  key: z.string().trim().min(12, 'La clave es demasiado corta.').max(600, 'La clave es demasiado larga.'),
 });
 
-export function KeyField({ provider, label, status }: { provider: Provider; label: string; status: Settings['keys'][Provider] }) {
+interface Props {
+  provider: Provider;
+  label: string;
+  status: Settings['keys'][Provider];
+  /** La clave se ha guardado pero la prueba con el proveedor ha fallado. */
+  onCheckFailed?: () => void;
+}
+
+export function KeyField({ provider, label, status, onCheckFailed }: Props) {
   const queryClient = useQueryClient();
   const { register, handleSubmit, reset, formState } = useForm({ resolver: zodResolver(schema), defaultValues: { key: '' } });
   const done = () => queryClient.invalidateQueries({ queryKey: ['settings'] });
   // gcTime 0: la clave escrita no se queda en la caché de mutaciones.
-  const save = useMutation({ mutationFn: (key: string) => api.saveKey(provider, key), gcTime: 0, onSuccess: () => { reset(); return done(); } });
+  const save = useMutation({ mutationFn: (key: string) => api.saveKey(provider, key), gcTime: 0, onSuccess: (saved) => { reset(); if (saved.check?.ok === false) onCheckFailed?.(); return done(); } });
   const remove = useMutation({ mutationFn: () => api.deleteKey(provider), onSuccess: () => { save.reset(); return done(); } });
   const error = formState.errors.key?.message ?? save.error?.message ?? remove.error?.message;
   const id = `key-${provider}`;
@@ -36,7 +44,9 @@ export function KeyField({ provider, label, status }: { provider: Provider; labe
         {...register('key')}
       />
       {error && <p id={`${id}-err`} role="alert" className="ct-err">{error}</p>}
-      {save.isSuccess && !error && <p role="status" className="st-ok">Clave guardada.</p>}
+      {save.isSuccess && !error && (save.data.check?.ok === false
+        ? <p role="alert" className="ct-err">Clave guardada, pero: {save.data.check.message}</p>
+        : <p role="status" className="st-ok">Clave guardada.</p>)}
       <div className="st-actions">
         <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Guardando…' : 'Guardar clave'}</Button>
         {status.configured && <LinkButton onClick={() => remove.mutate()} disabled={remove.isPending}>Quitar clave</LinkButton>}

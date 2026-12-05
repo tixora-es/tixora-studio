@@ -1,4 +1,5 @@
 // Voz con ElevenLabs. Las voces son las de la cuenta del usuario.
+import { wrongProvider } from '../secrets.js';
 import { providerJson, type HttpOptions } from './http.js';
 import { PipelineError, type VoiceProvider, type Word } from './types.js';
 
@@ -26,8 +27,25 @@ export function charsToWords(characters: string[], starts: number[], ends: numbe
 
 export function elevenLabsVoice(options: HttpOptions & { baseUrl?: string } = {}): VoiceProvider {
   const base = options.baseUrl ?? 'https://api.elevenlabs.io';
+  /** Una clave ya guardada en el campo equivocado: se explica sin enviarla a otro proveedor. */
+  const assertOwnKey = (apiKey: string) => {
+    const wrong = wrongProvider('elevenlabs', apiKey);
+    if (wrong) throw new PipelineError(`${wrong} Cámbiala en Ajustes.`);
+  };
   return {
+    async check(apiKey) {
+      assertOwnKey(apiKey);
+      // Listar voces no gasta créditos y es justo lo que la aplicación necesita para elegir voz.
+      await providerJson(
+        'ElevenLabs',
+        `${base}/v1/voices`,
+        { headers: { 'xi-api-key': apiKey } },
+        { ...options, timeoutMs: options.timeoutMs ?? 10_000 },
+        0,
+      );
+    },
     async list(apiKey, signal) {
+      assertOwnKey(apiKey);
       const json = (await providerJson(
         'ElevenLabs',
         `${base}/v1/voices`,
@@ -41,6 +59,7 @@ export function elevenLabsVoice(options: HttpOptions & { baseUrl?: string } = {}
       );
     },
     async speak({ apiKey, voiceId, text, signal }) {
+      assertOwnKey(apiKey);
       if (!VOICE_ID.test(voiceId)) throw new PipelineError('La voz elegida no es válida.');
       const json = (await providerJson(
         'ElevenLabs',

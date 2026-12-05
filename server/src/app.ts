@@ -1,8 +1,10 @@
+import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import express, { type ErrorRequestHandler, type Express } from 'express';
-import { PROVIDERS, type Provider, type Settings } from './api-types.js';
+import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
+import { PROVIDERS, type Provider, type SavedKey, type Settings } from './api-types.js';
 import type { ConfigStore } from './config-store.js';
+import { CONTROL_HEADER } from './control.js';
 import { checkDesignsDir, listFolders } from './folders.js';
 import { HttpError } from './http-error.js';
 import { DesignLibrary } from './library.js';
@@ -10,9 +12,11 @@ import type { SecretStore } from './secrets.js';
 import { hostAndOriginGuard, tokenGuard } from './security.js';
 import { elevenLabsVoice } from './video/elevenlabs.js';
 import type { Providers } from './video/generate.js';
+import { ProviderError } from './video/http.js';
 import { openAiPlanner } from './video/openai.js';
 import { engineRenderer } from './video/renderer.js';
 import { VideoService } from './video/service.js';
+import { PipelineError } from './video/types.js';
 
 export const APP_ID = 'tixora-studio-local';
 const TOKEN_PLACEHOLDER = '__STUDIO_TOKEN__';
@@ -27,6 +31,8 @@ export interface AppDeps {
   webDir: string;
   /** Raíz del repositorio: no puede usarse como carpeta de diseños. */
   appRoot: string;
+  /** Permite consultar y parar esta instancia desde la terminal (`npm run status`, `npm stop`). */
+  control?: { token: string; stop: () => void };
   /** Sustituyen a los proveedores reales (pruebas). */
   providers?: Partial<Providers>;
 }
@@ -42,15 +48,13 @@ export function createApp(deps: AppDeps): Express {
 
   const library = new DesignLibrary(() => config.read().designsDir, protectedDirs);
 
-  const videos = new VideoService({
-    config,
-    secrets,
-    library,
+  const providers: Providers = {
     planner: openAiPlanner({ model: process.env.TIXORA_STUDIO_OPENAI_MODEL || config.read().openaiModel }),
     voice: elevenLabsVoice(),
     renderer: engineRenderer(),
     ...deps.providers,
-  });
+  };
+  const videos = new VideoService({ config, secrets, library, ...providers });
   // La cola la arranca quien escucha (`main`), cuando el puerto ya es nuestro.
   app.locals.videos = videos;
 
@@ -68,6 +72,24 @@ export function createApp(deps: AppDeps): Express {
     };
   }
 
+  /** La clave se guarda aunque la prueba falle (puede no haber red); aquí solo se informa. */
+  async function checkKey(name: Provider): Promise<SavedKey['check']> {
+    const target = name === 'openai' ? providers.planner : providers.voice;
+    const key = secrets.get(name);
+    if (!key || !target.check) return { ok: true, message: null };
+    try {
+      await target.check(key);
+      return { ok: true, message: null };
+    } catch (error) {
+      // Una clave restringida de OpenAI puede generar guiones sin poder listar modelos: no es un fallo.
+      if (name === 'openai' && error instanceof ProviderError && error.reason.permission === 'api.model.read') {
+        return { ok: true, message: null };
+      }
+      const message = error instanceof PipelineError ? error.message : 'No se ha podido comprobar la clave.';
+      return { ok: false, message };
+    }
+  }
+
   function provider(value: unknown): Provider {
     const found = PROVIDERS.find((p) => p === value);
     if (!found) throw new HttpError(404, 'NOT_FOUND', 'Proveedor desconocido.');
@@ -83,6 +105,24 @@ export function createApp(deps: AppDeps): Express {
   api.get('/health', (_req, res) => {
     res.json({ app: APP_ID });
   });
+  if (deps.control) {
+    const { token, stop } = deps.control;
+    const expected = Buffer.from(token);
+    const guard: RequestHandler = (req, _res, next) => {
+      const given = Buffer.from(String(req.headers[CONTROL_HEADER] ?? ''));
+      if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
+        return next(new HttpError(403, 'BAD_TOKEN', 'No autorizado.'));
+      }
+      next();
+    };
+    api.get('/control/status', guard, (_req, res) => {
+      res.json({ pid: process.pid });
+    });
+    api.post('/control/stop', guard, (_req, res) => {
+      res.on('finish', stop);
+      res.json({ pid: process.pid });
+    });
+  }
   api.use(tokenGuard(deps.token));
   api.use(express.json({ limit: '16kb' }));
 
@@ -90,9 +130,11 @@ export function createApp(deps: AppDeps): Express {
     res.json(await settings());
   });
   api.put('/settings/keys/:provider', async (req, res) => {
-    secrets.set(provider(req.params.provider), req.body?.key);
+    const name = provider(req.params.provider);
+    secrets.set(name, req.body?.key);
+    const check = await checkKey(name);
     videos.pump();
-    res.json(await settings());
+    res.json({ ...(await settings()), check } satisfies SavedKey);
   });
   api.delete('/settings/keys/:provider', async (req, res) => {
     secrets.delete(provider(req.params.provider));

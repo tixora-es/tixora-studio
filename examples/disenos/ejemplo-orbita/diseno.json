@@ -1,0 +1,111 @@
+{
+  "esquema": "tixora-diseno/1",
+  "id": "ejemplo-orbita",
+  "nombre": "Ejemplo · Órbita",
+  "descripcion": "Estilo ficticio y oscuro para probar la aplicación: club de astronomía inventado.",
+  "formato": {
+    "ancho": 1080,
+    "alto": 1920,
+    "fps": 30,
+    "duracionFrames": 450,
+    "escala": 1
+  },
+  "producto": {
+    "esquema": "tixora-producto/1",
+    "tiposAdmitidos": [
+      "video"
+    ],
+    "porTipo": {
+      "video": {
+        "pieza": {
+          "admite": [
+            "animacion"
+          ],
+          "ancho": 1080,
+          "alto": 1920,
+          "aspecto": "9:16"
+        },
+        "zonasSeguras": {
+          "top": 220,
+          "bottom": 340,
+          "left": 80,
+          "right": 80
+        },
+        "piezas": {
+          "min": 1,
+          "max": 1,
+          "observado": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "roles": [],
+        "serie": null,
+        "continuidad": null,
+        "voz": {
+          "presente": false,
+          "admitida": true,
+          "nota": ""
+        },
+        "salida": [
+          "mp4"
+        ],
+        "bucle": null,
+        "origen": "estimado",
+        "estimado": []
+      }
+    }
+  },
+  "zonasSeguras": {
+    "top": 220,
+    "bottom": 340,
+    "left": 80,
+    "right": 80
+  },
+  "tema": {
+    "colores": {
+      "fondo": "#0f1226",
+      "secundario": "#1b2042",
+      "acento": "#7c8cff",
+      "acento2": "#5ee0c1",
+      "texto": "#f4f5ff"
+    },
+    "tipografias": {
+      "titulos": "Figtree",
+      "subtitulos": "Figtree",
+      "texto": "Figtree",
+      "etiqueta": "Figtree"
+    },
+    "fuentes": [
+      {
+        "familia": "Figtree",
+        "peso": 400,
+        "src": "fuentes/figtree-latin-400-normal.woff2"
+      },
+      {
+        "familia": "Figtree",
+        "peso": 600,
+        "src": "fuentes/figtree-latin-600-normal.woff2"
+      }
+    ],
+    "formas": {
+      "radio": "suave",
+      "boton": "solido",
+      "corchetes": false,
+      "esquinasL": false
+    }
+  },
+  "logo": {
+    "modo": "todas",
+    "variante": "simbolo",
+    "srcClaro": "marca/logo.svg",
+    "srcOscuro": "marca/logo-claro.svg",
+    "iconoClaro": "marca/logo.svg",
+    "iconoOscuro": "marca/logo-claro.svg",
+    "nombre": "Órbita"
+  },
+  "transicion": {
+    "activa": true,
+    "tipo": "fundido"
+  }
+}

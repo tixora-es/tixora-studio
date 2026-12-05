@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ButtonLink } from '../components/Button';
 import { DesignsFolder } from '../components/DesignsFolder';
 import { KeyField } from '../components/KeyField';
@@ -20,6 +20,8 @@ function Step({ n, title, done, status, children }: { n: number; title: string; 
 
 export function GuidePage() {
   const setup = useSetup();
+  // Si una prueba de clave falla, el aviso no puede desaparecer al completarse el paso.
+  const [checkFailed, setCheckFailed] = useState(false);
   const { settings, openai, elevenlabs, folderOk, videoDesigns, canCreate } = setup;
   const keysDone = openai && elevenlabs;
   const folderDone = folderOk && videoDesigns.length > 0;
@@ -46,7 +48,7 @@ export function GuidePage() {
       {settings && !setup.loading && (
         <ol className="gd">
           <Step n={1} title="Pon tus claves" done={keysDone} status={keysDone ? 'Hecho' : 'Pendiente'}>
-            {keysDone ? (
+            {keysDone && !checkFailed ? (
               <p className="st-help">OpenAI y ElevenLabs guardadas. <a className="ct-again" href="/ajustes">Cambiar en Ajustes</a></p>
             ) : (
               <>
@@ -55,8 +57,8 @@ export function GuidePage() {
                   perfil, API keys) y solo se usa en los vídeos con voz.
                 </p>
                 <div className="ct-form">
-                  <KeyField provider="openai" label="OpenAI" status={settings.keys.openai} />
-                  <KeyField provider="elevenlabs" label="ElevenLabs" status={settings.keys.elevenlabs} />
+                  <KeyField provider="openai" label="OpenAI" status={settings.keys.openai} onCheckFailed={() => setCheckFailed(true)} />
+                  <KeyField provider="elevenlabs" label="ElevenLabs" status={settings.keys.elevenlabs} onCheckFailed={() => setCheckFailed(true)} />
                 </div>
               </>
             )}

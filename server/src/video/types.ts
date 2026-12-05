@@ -20,6 +20,8 @@ export interface PlanRequest {
 export interface Planner {
   /** Devuelve el JSON del modelo sin validar. */
   plan(request: PlanRequest): Promise<unknown>;
+  /** Comprueba la clave sin gastar créditos; lanza si el proveedor la rechaza. */
+  check?(apiKey: string): Promise<void>;
 }
 
 export interface Voice {
@@ -28,6 +30,8 @@ export interface Voice {
 }
 
 export interface VoiceProvider {
+  /** Comprueba la clave sin gastar créditos; lanza si el proveedor la rechaza. */
+  check?(apiKey: string): Promise<void>;
   list(apiKey: string, signal?: AbortSignal): Promise<Voice[]>;
   speak(request: { apiKey: string; voiceId: string; text: string; signal: AbortSignal }): Promise<{ audio: Buffer; words: Word[] }>;
 }

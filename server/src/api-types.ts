@@ -17,6 +17,11 @@ export interface Settings {
   ready: boolean;
 }
 
+/** Respuesta al guardar una clave: los ajustes y el resultado de probarla (sin gastar créditos). */
+export interface SavedKey extends Settings {
+  check: { ok: boolean; message: string | null };
+}
+
 export interface FolderListing {
   path: string;
   parent: string | null;
