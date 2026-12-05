@@ -84,7 +84,7 @@
   .ct-resp { font-size: max(14px, calc(16 * var(--u))); line-height: calc(21 * var(--u)); }
   .ct-priv { margin-top: 0; letter-spacing: -0.01em; font-size: max(12px, calc(13.5 * var(--u))); line-height: calc(20 * var(--u)); }
 }
-/* Botón: #528cbb (Figma) solo cuando el texto es "grande" (≥ 24 px) a ≥ 1728 px; por debajo, --capsule para mantener AA */
+/* Botón: #528cbb solo cuando el texto es "grande" (≥ 24 px) a ≥ 1728 px; por debajo, --capsule para mantener AA */
 @media (min-width: 1728px) { .ct-btn { background: #528cbb; } .ct-btn:hover:not(:disabled) { background: #3a74a4; } }
 
 /* Móvil: medidas de .ct-page (/contacto, app/globals.css F160). --k = 1px a 440 (escala hasta 480).

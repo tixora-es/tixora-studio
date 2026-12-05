@@ -56,11 +56,13 @@ El registro del servidor es `servidor.log`, en la carpeta de configuración (ver
 
 ### Notas por sistema
 
-| Sistema | Estado |
+| Sistema | Qué se ha probado |
 |---|---|
-| **Windows** | El autor lo ha probado en Windows. El arranque en segundo plano (`npm start` / `npm stop`) es nuevo y aún no se ha verificado allí. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
+| **Windows** | El autor ha confirmado la instalación (`npm run setup`) y la interfaz **de la versión anterior**, con `npm start` en primer plano. **No están probados** el arranque en segundo plano, `npm stop`, `npm run status` ni el banner. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
 | **macOS** | **Sin probar** |
-| **Linux** | Probado durante el desarrollo. El navegador de render puede necesitar [bibliotecas del sistema](https://www.remotion.dev/docs/miscellaneous/linux-dependencies) |
+| **Linux** | Instalación, comandos y render probados durante el desarrollo, con OpenAI y ElevenLabs simulados. El navegador de render puede necesitar [bibliotecas del sistema](https://www.remotion.dev/docs/miscellaneous/linux-dependencies) |
+
+**La generación con las API reales de OpenAI y ElevenLabs no está probada en ningún sistema.**
 
 ## Primer uso
 
@@ -127,12 +129,13 @@ Se puede cambiar con `TIXORA_STUDIO_CONFIG_DIR`. El modelo de OpenAI, con `TIXOR
 
 ## Estado del proyecto
 
-Es una primera versión. Esto es lo que hay y lo que no:
+Es una primera versión. Las pruebas usan proveedores simulados: **no se ha verificado ninguna generación con las API reales de OpenAI ni de ElevenLabs**, así que pueden aparecer errores al usar tus claves.
 
 | | Estado |
 |---|---|
-| Vídeo vertical u otros formatos del diseño, hasta 60 s | Funciona |
-| Voz, subtítulos, música del diseño, adjuntos | Funciona |
+| Vídeo de hasta 60 s con el formato del diseño | Implementado; render probado en Linux con guion simulado |
+| Voz y subtítulos | Implementado; probado solo con voz simulada, sin verificar con ElevenLabs |
+| Música del diseño y adjuntos | Implementado; probado con datos de prueba, sin verificar con las API reales |
 | Historias (series) y carruseles | Hoja de ruta |
 | Mayor fidelidad a cada diseño | Hoja de ruta |
 | Escenas voxel generadas por encargo | Hoja de ruta |
