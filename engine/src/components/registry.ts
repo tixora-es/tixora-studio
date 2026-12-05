@@ -1,6 +1,9 @@
 import type React from "react";
 import { COMPONENTES_META, ComponenteMeta } from "../spec";
 import { CierreCta } from "./cierre";
+import { CartelPausa, Cortinilla, Diagrama } from "./curso";
+import { Objeto3d } from "./objeto3d";
+import { Panorama } from "./panorama";
 import { EscenaVoxelC } from "./voxel";
 import { AntesDespues, Buscador, Calendario, Chat, Checklist, FacturaContabilidad, HojaCalculo, Llamada, Mensajes, RelojArena, WebMontandose } from "./maquetas";
 import { AnilloProgreso, BarrasAntesDespues, CifraGigante, KpiDelta, TablaAnimada } from "./datos";
@@ -35,6 +38,11 @@ const IMPLEMENTACIONES: Record<string, React.FC<any>> = {
   reloj_arena: RelojArena,
   antes_despues: AntesDespues,
   escena_voxel: EscenaVoxelC,
+  cortinilla: Cortinilla,
+  cartel_pausa: CartelPausa,
+  diagrama: Diagrama,
+  objeto3d: Objeto3d,
+  panorama: Panorama,
 };
 
 export const REGISTRO: Record<string, ComponenteDef> = Object.fromEntries(

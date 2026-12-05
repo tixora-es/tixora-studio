@@ -37,3 +37,11 @@ Un diseño es voxel si trae `estructura.voxel.estilo` o si su id o nombre contie
 - Antes de montar se comprueban apoyo, solapes, límites, encuadre y texto legible; los errores vuelven a la IA (hasta 3 intentos).
 - En vídeos se enseña un fotograma por escena antes de grabar la voz y montar; cada escena se puede rehacer sola.
 - El titular en pantalla se oculta cuando hay subtítulos.
+
+## Piezas especiales
+
+- **Panorama**: un carrusel cuyo `producto.porTipo.carrusel.continuidad.mecanismos` incluye el id `panorama-partido`. Todas las diapositivas son ventanas de un mismo lienzo ilustrado (dibujos genéricos del motor, hilo continuo, objetos partidos en las costuras). Al rehacer una diapositiva se conservan su cielo y el objeto que comparte con la siguiente. No usa cámara, viñeta, grano ni logo.
+- **Clips 16:9**: un diseño horizontal cuyo vídeo no admite voz genera clips sueltos desde 3 s (cortinilla, cartel de pausa, diagramas).
+- **Vídeo de fondo opcional**: `recursos.clipFondo.srcOpcional` (o `src`), ruta relativa a la carpeta del diseño (`.mp4` o `.webm`, máx. 300 MB), con `duracionS` para que se repita. Lo aportas tú; se usa sin sonido y con un velo del color de fondo. Si el fichero no está, el fondo es liso.
+- **Fondo transparente**: se marca al crear un vídeo. Salida MOV (ProRes 4444) y WebM (VP9), ambos con alfa y sin audio.
+- **Formato 1200×1200**: admitido además de los anteriores.

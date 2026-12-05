@@ -64,7 +64,16 @@ export interface DesignSummary {
     tipos: ('video' | 'historia' | 'carrusel')[];
     colores: string[];
     /** Opciones de vídeo que el diseño admite; ausente si no sirve para vídeos. */
-    video?: { voz: boolean; musica: boolean };
+    video?: {
+      voz: boolean;
+      musica: boolean;
+      /** Duración mínima en segundos (los clips sueltos pueden ser más cortos). */
+      minS?: number;
+      /** Admite salida con fondo transparente. */
+      alfa?: boolean;
+      /** Vídeo de fondo opcional que el usuario puede poner en la carpeta del diseño. */
+      fondo?: { fichero: string; presente: boolean };
+    };
     /** Historias y carruseles que admite, con sus límites. */
     series?: Partial<Record<'historia' | 'carrusel', SeriesOptions>>;
   };
@@ -99,6 +108,7 @@ export interface ProjectView {
   progreso: number;
   error: string | null;
   salidas: string[];
+  transparente?: boolean;
   /** Voxel: fotogramas para revisar antes del render. */
   vista: { n: number; file: string }[];
   /** Solo con «diseño libre»: el estilo propuesto (cuando ya existe) y la carpeta donde se guardó, si se guardó. */

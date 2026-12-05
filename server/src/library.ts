@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 // Biblioteca de diseños: `<carpeta>/<id>/diseno.json`. Se lee del disco en cada petición (sin caché ni índice).
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
@@ -10,6 +11,8 @@ import { isInside } from './paths.js';
 import { sanitizeSvg, SvgError } from './svg.js';
 import { freeDefaultDesign, FREE_DESIGN } from './video/free-design.js';
 import { SERIES_TYPES, seriesOptions } from './video/product.js';
+import { backgroundClip, isClipDesign, MIN_SHORT_S, MIN_VIDEO_S } from './video/special.js';
+import { voxelStyleOf } from './video/voxel-plan.js';
 
 const MAX_DESIGNS = 200;
 const IMAGE_TYPES: Record<string, string> = {
@@ -52,7 +55,14 @@ export function summaryOf(loaded: LoadedDesign): DesignSummary {
   return summary(loaded);
 }
 
-function summary({ folder, design, errors, samples }: LoadedDesign): DesignSummary {
+/** `presente` es solo informativo: la lectura confinada se hace al generar. */
+function clipInfo({ design, dir }: LoadedDesign) {
+  const clip = design && backgroundClip(design);
+  return clip ? { fondo: { fichero: clip.file, presente: Boolean(dir) && existsSync(path.join(dir!, ...clip.file.split('/'))) } } : {};
+}
+
+function summary(loaded: LoadedDesign): DesignSummary {
+  const { folder, design, errors, samples } = loaded;
   if (!design) return { folder, ok: false, errors, samples };
   const { nombre, descripcion, formato, producto, tema } = design;
   return {
@@ -68,7 +78,15 @@ function summary({ folder, design, errors, samples }: LoadedDesign): DesignSumma
       tipos: producto.tiposAdmitidos,
       colores: [tema.colores.fondo, tema.colores.texto, tema.colores.acento, tema.colores.acento2],
       ...(producto.tiposAdmitidos.includes('video')
-        ? { video: { voz: producto.porTipo.video?.voz.admitida === true, musica: Boolean(design.audio.musica) } }
+        ? {
+            video: {
+              voz: producto.porTipo.video?.voz.admitida === true,
+              musica: Boolean(design.audio.musica),
+              minS: isClipDesign(design) ? MIN_SHORT_S : MIN_VIDEO_S,
+              alfa: !voxelStyleOf(design),
+              ...clipInfo(loaded),
+            },
+          }
         : {}),
       series: Object.fromEntries(
         SERIES_TYPES.flatMap((type) => {

@@ -47,6 +47,7 @@ const schema = z.object({
   vozId: z.string(),
   musica: z.boolean(),
   subtitulos: z.boolean(),
+  transparente: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
 
@@ -58,20 +59,24 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
   const { register, handleSubmit, control, formState: { errors }, setError, setValue, getValues, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
-      producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', musica: true, subtitulos: true,
+      producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', musica: true, subtitulos: true, transparente: false,
       piezas: startOptions?.min ?? 1, formato: startOptions?.formatos[0] ?? 'animacion', clipS: startOptions?.duracionS ?? 8,
       numeracion: startOptions?.numeracion ?? false,
     },
   });
-  const [product, folder, conVoz, encargo, format] = useWatch({ control, name: ['producto', 'diseno', 'conVoz', 'encargo', 'formato'] });
+  const [product, folder, conVoz, encargo, format, wantsAlpha] = useWatch({
+    control, name: ['producto', 'diseno', 'conVoz', 'encargo', 'formato', 'transparente'],
+  });
   const designs = all.filter((d) => supports(d, product));
   const design = designs.find((d) => d.folder === folder) ?? designs[0]!;
   const info = design.info!;
   const series = product === 'video' ? undefined : info.series![product]!;
   const formato = series && !series.formatos.includes(format) ? series.formatos[0]! : format;
   const clips = !series || formato !== 'imagen';
-  const voiceAllowed = series ? series.voz && clips : info.video!.voz;
-  const musicAllowed = series ? series.musica && clips : info.video!.musica;
+  const alpha = !series && info.video!.alfa === true && wantsAlpha;
+  const minS = alpha ? 3 : (info.video?.minS ?? 8);
+  const voiceAllowed = !alpha && (series ? series.voz && clips : info.video!.voz);
+  const musicAllowed = !alpha && (series ? series.musica && clips : info.video!.musica);
   const withVoice = voiceAllowed && elevenlabs && conVoz;
   const voices = useQuery({ queryKey: ['voices'], queryFn: api.voices, enabled: withVoice });
   const [files, setFiles] = useState<File[]>([]);
@@ -104,7 +109,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
       };
       const { id } = await api.createProject(
         v.producto === 'video'
-          ? { ...common, duracionS: v.duracionS }
+          ? { ...common, duracionS: v.duracionS, ...(alpha ? { transparente: true } : {}) }
           : {
               ...common,
               producto: v.producto,
@@ -145,8 +150,8 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
 
   const submit = handleSubmit((values) => {
     const outside = (n: number, min: number, max: number) => !Number.isInteger(n) || n < min || n > max;
-    if (!series && outside(values.duracionS, 8, 60)) {
-      setError('duracionS', { message: 'Entre 8 y 60 segundos, sin decimales.' });
+    if (!series && outside(values.duracionS, minS, 60)) {
+      setError('duracionS', { message: `Entre ${minS} y 60 segundos, sin decimales.` });
       return;
     }
     if (series && outside(values.piezas, series.min, series.max)) {
@@ -254,25 +259,38 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
             <div className="ct-fg">
               <label htmlFor="f-duracionS" className="ct-label font-label">Duración (segundos)</label>
               <input
-                id="f-duracionS" type="number" min={8} max={60} className="ct-field"
+                id="f-duracionS" type="number" min={minS} max={60} className="ct-field"
                 {...described('duracionS')} {...register('duracionS', { valueAsNumber: true })}
               />
               {fieldError('duracionS')}
               {withVoice && <p className="cr-note">Con voz, la duración final la marca la locución.</p>}
+              {info.video!.alfa && (
+                <>
+                  <label className="cr-check se-gap"><input type="checkbox" {...register('transparente')} />Fondo transparente</label>
+                  {alpha && <p className="cr-note">Un bucle sin sonido en MOV (ProRes 4444) y WebM, ambos con canal alfa. Desde {minS} s.</p>}
+                </>
+              )}
+              {!alpha && info.video!.fondo && (
+                <p className="cr-note">
+                  {info.video!.fondo.presente
+                    ? 'Se usará el vídeo de fondo de la carpeta del diseño.'
+                    : `Vídeo de fondo opcional: copia el tuyo en la carpeta del diseño como «${info.video!.fondo.fichero}». Sin él, el fondo es de color liso.`}
+                </p>
+              )}
             </div>
             )}
             <div className="ct-fg cr-checks">
               <span className="ct-label font-label">Sonido</span>
               {voiceAllowed
                 ? <label className="cr-check"><input type="checkbox" disabled={!elevenlabs} {...register('conVoz')} />Con voz</label>
-                : <p className="cr-note">{series ? (product === 'carrusel' ? 'Los carruseles no llevan audio.' : 'Las imágenes no llevan audio.') : 'Este diseño no admite voz.'}</p>}
+                : <p className="cr-note">{series ? (product === 'carrusel' ? 'Los carruseles no llevan audio.' : 'Las imágenes no llevan audio.') : alpha ? 'La salida transparente no lleva audio.' : 'Este diseño no admite voz.'}</p>}
               {voiceAllowed && !elevenlabs && (
                 <p className="cr-note">Falta la clave de ElevenLabs. <a className="ct-again" href="/ajustes">Ponerla</a></p>
               )}
               {withVoice && <label className="cr-check"><input type="checkbox" {...register('subtitulos')} />Subtítulos</label>}
               {musicAllowed
                 ? <label className="cr-check"><input type="checkbox" {...register('musica')} />Música del diseño</label>
-                : (!series || voiceAllowed) && <p className="cr-note">Este diseño no lleva música.</p>}
+                : !alpha && (!series || voiceAllowed) && <p className="cr-note">Este diseño no lleva música.</p>}
             </div>
             {withVoice && (
               <div className="ct-fg ct-full">

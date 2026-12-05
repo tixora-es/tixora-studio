@@ -29,6 +29,10 @@ Además de titulares, cifras y listas, el guion puede usar maquetas animadas (me
 
 Los diseños voxel generan maquetas 3D de bloques inventadas para cada encargo, con vista previa por escena antes de montar y la opción de rehacer solo una. Funcionan sin tarjeta gráfica (render por software, bastante más lento que el 2D); en Ajustes puedes elegir usar la GPU. Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#escenas-voxel-3d-de-bloques).
 
+## Piezas especiales
+
+Carrusel panorámico ilustrado, clips 16:9 para cursos, vídeo de fondo propio y objetos 3D con fondo transparente (MOV y WebM). Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#piezas-especiales).
+
 ## Requisitos
 
 - [Git](https://git-scm.com/downloads)

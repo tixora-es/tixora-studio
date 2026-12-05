@@ -249,3 +249,6 @@ li.ct-row .ct-again { margin: 0; min-height: 44px; }
 
 .ed-ai .ct-fg { margin-top: 18px; }
 .se-product[aria-pressed] { background: none; border: 0; padding: 0; color: var(--text); font-family: inherit; }
+
+/* Cuadros detrás de un vídeo con canal alfa. */
+.vd-alpha { background: repeating-conic-gradient(#d9dfe6 0 25%, #fff 0 50%) 0 0 / 24px 24px; }

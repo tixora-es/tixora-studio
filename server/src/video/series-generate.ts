@@ -2,6 +2,7 @@
 import { renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { assemblePiece } from './assemble.js';
+import { isPanorama } from './special.js';
 import {
   askPlan,
   makeVoice,
@@ -25,6 +26,7 @@ function seriesContext(job: Job, project: Project, dir: string): SeriesContext {
   const type = project.producto as SeriesContext['type'];
   return {
     ...planContext(job, project, dir),
+    panorama: type === 'carrusel' && isPanorama(job.design.design),
     type,
     total,
     format: formato,
@@ -69,7 +71,13 @@ async function makeSeriesPlan(job: Job, project: Project, dir: string, ctx: Seri
   const redo = project.rehacer;
   if (redo && !redo.planificado) {
     const fresh = await request(job, project, dir, ctx, [redo.n], { ...redo, current: plan });
-    plan.piezas[redo.n - 1] = fresh.piezas[0]!;
+    const next = fresh.piezas[0]!;
+    if (ctx.panorama) {
+      // Lo que comparte con las vecinas (cielo y objetos de las costuras) no cambia: no habría que rehacerlas.
+      const before = plan.piezas[redo.n - 1]!.escenas[0]!.props;
+      for (const key of ['cruza', 'momento']) next.escenas[0]!.props[key] = before[key];
+    }
+    plan.piezas[redo.n - 1] = next;
     save(dir, plan);
     job.report({ rehacer: { ...redo, planificado: true } });
   }
@@ -97,6 +105,7 @@ async function renderPiece(job: Job, dir: string, ctx: SeriesContext, plan: Seri
       try {
         spec = assemblePiece({
           type: ctx.type,
+          vecinos: ctx.panorama ? plan.piezas.map((p) => ({ cruza: p.escenas[0]!.props.cruza, momento: p.escenas[0]!.props.momento })) : undefined,
           piece,
           n,
           total: ctx.total,

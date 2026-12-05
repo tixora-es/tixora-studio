@@ -12,6 +12,7 @@ import {
 import type { Design } from '../design.js';
 import type { Plan } from './plan.js';
 import type { Role, SeriesType } from './product.js';
+import { backgroundClip } from './special.js';
 import { voxelStyleOf } from './voxel-plan.js';
 import type { Piece } from './series-plan.js';
 import { NarrationTooLongError, type Word } from './types.js';
@@ -26,6 +27,8 @@ export interface AssembleInput {
   media: { src: string; type: 'imagen' | 'video' }[];
   /** URL local de un fichero del diseño (ruta relativa de diseno.json). */
   asset: (relative: string) => string;
+  /** Salida con canal alfa. */
+  transparent?: boolean;
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
@@ -106,6 +109,8 @@ function closing(input: AssembleInput) {
 export function assembleSpec(input: AssembleInput): VideoSpec {
   const { plan, design, voice, asset } = input;
   let final = closing(input);
+  // Con alfa es un bucle para superponer: sin cierre ni fotograma fijo.
+  if (input.transparent) final = { ...final, tipo: 'ninguno', estaticoS: 0, fundidoFinal: false };
   // Sin voz, el cierre no puede comerse el tiempo de las escenas.
   if (!voice) {
     final = { ...final, duracionS: Math.max(1, Math.min(final.duracionS, input.durationS - 1.5 * plan.escenas.length)) };
@@ -118,7 +123,7 @@ export function assembleSpec(input: AssembleInput): VideoSpec {
   if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
   if (end + extra() > MAX_DURACION_S) final = { ...final, tipo: 'ninguno', estaticoS: 0 };
 
-  return buildSpec(input, plan.escenas, times, final, design.formato);
+  return buildSpec(input, plan.escenas, times, final, design.formato, { transparent: input.transparent });
 }
 
 type SpecInput = Pick<AssembleInput, 'design' | 'voice' | 'music' | 'subtitles' | 'media' | 'asset'>;
@@ -168,7 +173,7 @@ function buildSpec(
   times: Timing[],
   final: object & Pick<ReturnType<typeof closing>, 'tipo' | 'estaticoS' | 'duracionS'>,
   format: Design['formato'],
-  extra: Partial<Pick<VideoSpec, 'zonasSeguras' | 'serie' | 'bucle' | 'franjaLibre'>> & { still?: boolean; sounds?: boolean } = {},
+  extra: Partial<Pick<VideoSpec, 'zonasSeguras' | 'serie' | 'bucle' | 'franjaLibre'>> & { still?: boolean; sounds?: boolean; transparent?: boolean; panorama?: boolean } = {},
 ): VideoSpec {
   const { design, voice, asset } = input;
   const escenas = scenes.map((scene, i) => ({
@@ -177,7 +182,7 @@ function buildSpec(
     props: scene.props,
     ...times[i]!,
     // El cielo nocturno necesita tinta y logo para fondo oscuro.
-    fondo: scene.props.noche === true ? ('oscuro' as const) : scene.fondo,
+    fondo: scene.props.noche === true ? ('oscuro' as const) : extra.transparent ? ('fondo' as const) : scene.fondo,
     adornos: scene.adornos,
     medios: scene.medios.map((m) => ({
       src: input.media[m.adjunto]!.src,
@@ -188,15 +193,21 @@ function buildSpec(
   const loop = extra.bucle;
   const totalS = loop ? loop.periodoS * loop.repeticiones : duracionTotalS({ escenas, final });
 
+  const clip = extra.transparent || extra.still ? null : backgroundClip(design);
+  const clipUrl = clip ? asset(clip.file) : undefined;
   const url = <T extends string | undefined>(relative: T) => (relative === undefined ? undefined : asset(relative));
-  const music = input.music ? design.audio.musica : null;
+  const music = input.music && !extra.transparent ? design.audio.musica : null;
   const whoosh = design.audio.efectos.find((e) => e.tipo === 'whoosh');
 
   return parseSpecOrThrow({
     version: 1,
     // El diseño fija lienzo y fps; la duración sale del guion.
     formato: { ...format, duracionFrames: Math.round(totalS * format.fps) },
-    tema: { ...design.tema, fuentes: design.tema.fuentes.map((f) => ({ ...f, src: asset(f.src) })) },
+    transparente: extra.transparent === true,
+    // Sin vídeo en la carpeta del usuario, el fondo es el color del tema.
+    fondoVideo: clipUrl ? { src: clipUrl, duracionS: clip!.durationS } : undefined,
+    // En el panorama, cámara, viñeta o grano delatarían las costuras.
+    tema: { ...design.tema, ...(extra.panorama ? { otrosEfectos: [] } : {}), fuentes: design.tema.fuentes.map((f) => ({ ...f, src: asset(f.src) })) },
     zonasSeguras: extra.zonasSeguras ?? design.zonasSeguras,
     serie: extra.serie,
     voxel: voxelStyleOf(design) ?? undefined,
@@ -208,13 +219,13 @@ function buildSpec(
       // Un mismo símbolo para claro y oscuro se pinta en blanco sobre fondos oscuros.
       monocromoEnOscuro:
         design.logo.monocromoEnOscuro || (design.logo.iconoClaro !== undefined && design.logo.iconoClaro === design.logo.iconoOscuro),
-      modo: extra.still && design.logo.modo === 'inicio_final' ? 'todas' : design.logo.modo,
+      modo: extra.transparent || extra.panorama ? 'nunca' : extra.still && design.logo.modo === 'inicio_final' ? 'todas' : design.logo.modo,
       srcClaro: url(design.logo.srcClaro),
       srcOscuro: url(design.logo.srcOscuro),
       iconoClaro: url(design.logo.iconoClaro),
       iconoOscuro: url(design.logo.iconoOscuro),
     },
-    transicion: design.transicion,
+    transicion: extra.panorama ? { ...design.transicion, activa: false } : design.transicion,
     subtitulos: {
       ...design.subtitulos,
       activos: input.subtitles && voice !== null,
@@ -230,10 +241,10 @@ function buildSpec(
           }
         : null,
       efectos: [
-        ...(design.transicion.whoosh && whoosh
+        ...(design.transicion.whoosh && whoosh && !extra.transparent
           ? instantesWhoosh(escenas, design.transicion).map((enS) => ({ ...whoosh, src: asset(whoosh.src), enS }))
           : []),
-        ...(extra.still || extra.sounds === false
+        ...(extra.still || extra.transparent || extra.sounds === false
           ? []
           : mockupSounds(design, escenas, loop).map((e) => ({ ...e, src: asset(e.src) }))),
       ].slice(0, MAX_SOUNDS),
@@ -242,6 +253,10 @@ function buildSpec(
     escenas,
   });
 }
+
+/** El momento que se ve en un tramo: el suyo o, como en el dibujo, el último anterior. */
+const skyAt = (vecinos: { momento?: unknown }[], i: number) =>
+  vecinos.slice(0, i + 1).findLast((v) => v.momento)?.momento ?? vecinos.find((v) => v.momento)?.momento;
 
 export interface PieceInput extends SpecInput {
   type: SeriesType;
@@ -252,6 +267,8 @@ export interface PieceInput extends SpecInput {
   numbering: boolean;
   /** Duración de cada clip sin voz. */
   durationS: number;
+  /** Panorama: lo que cada tramo comparte con los demás, en orden. */
+  vecinos?: { cruza?: unknown; momento?: unknown }[];
 }
 
 /** Duración del montaje de una imagen fija; se fotografía el último fotograma, con todo ya en su sitio. */
@@ -294,7 +311,8 @@ export function assemblePiece(input: PieceInput): VideoSpec {
     rol: input.role,
     numeracion,
     desliza,
-    margenX: Math.max(left, right, MIN_MARGIN),
+    // En el panorama nada de texto a menos de 90 px de una costura.
+    margenX: Math.max(left, right, MIN_MARGIN, input.vecinos ? 90 : 0),
     topY,
     bottomY: format.alto - bottomEdge - MIN_MARGIN,
   };
@@ -316,9 +334,17 @@ export function assemblePiece(input: PieceInput): VideoSpec {
   const end = times.at(-1)!.hastaS;
   if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
   const final = { ...FinalSchema.parse({}), tipo: 'ninguno' as const, estaticoS: 0 };
+  const escenas = input.vecinos
+    ? piece.escenas.map((s) => ({
+        ...s,
+        fondo: skyAt(input.vecinos!, n - 1) === 'noche' ? ('oscuro' as const) : ('fondo' as const),
+        props: { ...s.props, panorama: { indice: n - 1, vecinos: input.vecinos, periodoS: loop?.periodoS ?? end, quieto: image } },
+      }))
+    : piece.escenas;
+  if (input.vecinos) serie.pestana = false;
   return buildSpec(
     { ...input, voice, music: !image && input.music },
-    piece.escenas,
+    escenas,
     times,
     final,
     format,
@@ -328,6 +354,7 @@ export function assemblePiece(input: PieceInput): VideoSpec {
       bucle: loop,
       franjaLibre: info.zonasSeguras.franjaLibreY,
       still: image,
+      panorama: input.vecinos !== undefined,
       sounds: type !== 'carrusel',
     },
   );

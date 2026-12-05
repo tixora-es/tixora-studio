@@ -1,5 +1,5 @@
 import React from "react";
-import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, Freeze, Loop, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { FinalBloque, InicioBloque } from "./components/flujo";
 import { Adornos, franjaDe } from "./kit/adornos";
 import { Ambiente } from "./kit/ambiente";
@@ -57,6 +57,8 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
   const plan = planDeMedios(escena, def.categoria === "medios", th.canvas);
   const sv = sceneValue(escena, th.tema, th.transparente, durF / fps, plan.sobreFoto);
   const C = def.component;
+  // Sobre un vídeo de fondo las escenas no pintan fondo propio.
+  if (spec.fondoVideo) sv.bg = null;
   const { w, h } = th.canvas;
   const salida = useSalida(escena.desdeS);
   const ciclo = useCiclo();
@@ -71,7 +73,7 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
     area = { ...area, h: Math.min(area.h, franja.y - 20 * th.canvas.u - area.y) };
   }
   // Las maquetas desvanecen sus propias partes; el resto de componentes se va entero antes de repetir el bucle.
-  const maqueta = MAQUETAS.some((m) => m.id === escena.componente);
+  const maqueta = [...MAQUETAS.map((m) => m.id), "panorama", "objeto3d"].includes(escena.componente);
 
   let inE: EstiloTransicion = { wrap: {} };
   let outE: EstiloTransicion = { wrap: {} };
@@ -142,6 +144,12 @@ const FundidoFinal: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   return <AbsoluteFill style={{ background: spec.final.fundidoColor === "blanco" ? "#ffffff" : "#000000", opacity: k, pointerEvents: "none" }} />;
 };
 
+const FondoVideo: React.FC<{ fondo: NonNullable<VideoSpec["fondoVideo"]> }> = ({ fondo }) => {
+  const { fps } = useVideoConfig();
+  const video = <OffthreadVideo src={fondo.src} muted style={{ width: "100%", height: "100%", objectFit: "cover" }} />;
+  return <AbsoluteFill>{fondo.duracionS ? <Loop durationInFrames={Math.max(1, Math.floor(fondo.duracionS * fps))}>{video}</Loop> : video}</AbsoluteFill>;
+};
+
 /** `sinAudio` (solo miniaturas/stills): no monta las pistas de audio; un fotograma no las necesita y una URL de audio inalcanzable abortaría el still. */
 export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ spec: raw, sinAudio }) => {
   // Se re-valida para aplicar valores por defecto (igual que calculateMetadata).
@@ -208,6 +216,9 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
   return (
     <ThemeProvider spec={spec}>
       <AbsoluteFill style={{ background: spec.transparente ? "transparent" : spec.tema.colores.fondo }}>
+        {spec.fondoVideo && !spec.transparente && <FondoVideo fondo={spec.fondoVideo} />}
+        {/* Velo del color de fondo: el texto se lee sobre cualquier vídeo. */}
+        {spec.fondoVideo && !spec.transparente && <AbsoluteFill style={{ background: spec.tema.colores.fondo, opacity: 0.55 }} />}
         {todo}
         <FundidoFinal spec={spec} />
         {!sinAudio && <AudioLayer spec={spec} />}

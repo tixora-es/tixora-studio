@@ -4,6 +4,7 @@ import { Button, LinkButton } from '../components/Button';
 import { ErrorBox, Loading, Page } from '../components/Page';
 import { Progress, StateChip } from '../components/ProjectStatus';
 import { api, type ProjectView } from '../lib/api';
+import { saveBlob } from '../lib/download';
 import { go } from '../lib/nav';
 import { useObjectUrl } from '../lib/object-url';
 import { formatDate, isActive, PRODUCT_LABEL, projectTitle, STATE_LABEL } from '../lib/projects';
@@ -47,6 +48,11 @@ function Player({ project }: { project: ProjectView }) {
   });
   const url = useObjectUrl(data);
   const [broken, setBroken] = useState(false);
+  const alpha = file.endsWith('.webm');
+  const mov = useMutation({
+    mutationFn: () => api.videoMov(project.id),
+    onSuccess: (blob) => saveBlob(blob, `${project.id}-${file.replace(/webm$/, 'mov')}`),
+  });
 
   if (error) {
     return (
@@ -58,15 +64,17 @@ function Player({ project }: { project: ProjectView }) {
   if (!url) return <p role="status" className="ct-lead">Cargando el vídeo…</p>;
   return (
     <>
-      <video className="vd-player" src={url} controls playsInline preload="auto" onError={() => setBroken(true)} aria-label="Vídeo generado" />
+      <video className={alpha ? 'vd-player vd-alpha' : 'vd-player'} src={url} loop={alpha} muted={alpha} controls playsInline preload="auto" onError={() => setBroken(true)} aria-label="Vídeo generado" />
       {broken && <p role="alert" className="ct-err">Este navegador no puede reproducirlo. Descárgalo y ábrelo con tu reproductor.</p>}
       <div className="st-actions">
         <a className="ct-btn" href={url} download={`${project.id}-${file}`}>
-          <span>[ Descargar MP4 ]</span>
+          <span>[ Descargar {alpha ? 'WebM' : 'MP4'} ]</span>
           <span className="ct-btn-box" aria-hidden="true"><img src="/flecha-contactar.svg" alt="" width={21} height={20} /></span>
         </a>
+        {alpha && <LinkButton disabled={mov.isPending} onClick={() => mov.mutate()}>Descargar MOV (ProRes con alfa)</LinkButton>}
         <a className="ct-again" href="/crear">Crear otro</a>
       </div>
+      {mov.error && <ErrorBox title="No se ha podido descargar" error={mov.error} />}
     </>
   );
 }

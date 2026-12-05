@@ -66,7 +66,9 @@ export const ProjectSchema = z.object({
   error: z.string().nullable().default(null),
   /** Cola: equipo que lo generará, orden y veces que se ha interrumpido. */
   cola: z.object({ equipo: z.string(), desde: z.string(), interrupciones: z.number().int().default(0) }).nullable().default(null),
-  salidas: z.array(z.string().regex(/^video-v\d{1,4}\.mp4$/)).default([]),
+  salidas: z.array(z.string().regex(/^video-v\d{1,4}\.(mp4|mov|webm)$/)).default([]),
+  /** Vídeo con canal alfa. */
+  transparente: z.boolean().default(false),
   /** «Diseño libre»: el estilo propuesto por la IA para este proyecto. */
   libre: z.object({ nombre: z.string().max(100), colores: z.array(z.string().max(9)).max(5), guardado: z.string().max(64).nullable().default(null) }).nullable().default(null),
 });

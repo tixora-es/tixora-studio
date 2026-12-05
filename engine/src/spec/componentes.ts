@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ESPECIALES, PANORAMA_META } from "./especiales";
 import { MAQUETAS } from "./maquetas";
 import { EscenaVoxelProps } from "./voxel/schema";
 
@@ -182,7 +183,7 @@ export const COMPONENTES_META: Record<string, ComponenteMeta> = Object.fromEntri
   ].map((m) => [m.id, m]),
 );
 
-for (const m of MAQUETAS) COMPONENTES_META[m.id] = m;
+for (const m of [...MAQUETAS, ...ESPECIALES, PANORAMA_META]) COMPONENTES_META[m.id] = m;
 /** Escena 3D de bloques. No forma parte del catálogo 2D que se ofrece a la IA: tiene su propio guion. */
 COMPONENTES_META.escena_voxel = { id: "escena_voxel", nombre: "Escena voxel", categoria: "texto", estado: "nuevo", minMedios: 0, descripcion: "Escena 3D de bloques descrita como datos.", propsSchema: EscenaVoxelProps };
 

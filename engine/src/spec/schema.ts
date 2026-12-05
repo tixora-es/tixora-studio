@@ -13,6 +13,7 @@ export const FORMATOS = {
   "9:16": { ancho: 1080, alto: 1920 },
   "16:9": { ancho: 1920, alto: 1080 },
   "1:1": { ancho: 1080, alto: 1080 },
+  "1:1-1200": { ancho: 1200, alto: 1200 },
   "4:5": { ancho: 1080, alto: 1350 },
   "21:9": { ancho: 2520, alto: 1080 },
 } as const;
@@ -416,6 +417,8 @@ const VideoSpecBase = z.object({
   serie: SerieSchema.optional(),
   /** Ambiente de las escenas voxel. */
   voxel: z.enum(ESTILOS_VOXEL).optional(),
+  /** Vídeo pre-renderizado detrás de todas las escenas (sin audio). Con `duracionS` se repite si es más corto. */
+  fondoVideo: z.object({ src: LocalUrl, duracionS: z.number().min(0.5).max(600).optional() }).optional(),
   /** Bucle sin corte: las escenas ocupan un periodo que se repite tal cual. */
   bucle: z.object({ periodoS: z.number().min(2).max(30), repeticiones: z.number().int().min(1).max(12) }).optional(),
   /** Franja reservada para pistas y botones (px de diseño). */

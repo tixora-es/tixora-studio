@@ -69,6 +69,7 @@ export interface NewProject {
   voz: { id: string } | null;
   musica: boolean;
   subtitulos: boolean;
+  transparente?: boolean;
 }
 
 export const api = {
@@ -83,6 +84,7 @@ export const api = {
   cancel: (id: string) => request<ProjectView>('POST', `${project(id)}/cancel`),
   retry: (id: string) => request<ProjectView>('POST', `${project(id)}/retry`),
   video: (id: string) => blob(`${project(id)}/video`, 'Vídeo no disponible.'),
+  videoMov: (id: string) => blob(`${project(id)}/video?formato=mov`, 'Vídeo no disponible.'),
   pieceFile: (id: string, n: number) => blob(`${project(id)}/pieces/${n}/file`, 'Pieza no disponible.'),
   redoPiece: (id: string, n: number, instrucciones: string) =>
     request<ProjectView>('POST', `${project(id)}/pieces/${n}/redo`, { instrucciones }),

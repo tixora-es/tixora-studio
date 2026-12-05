@@ -16,6 +16,8 @@ import { proposeDraft } from './design-ai.js';
 import { FREE_DESIGN, FREE_FOLDER, FREE_FORMAT, freeDefaultDesign } from './free-design.js';
 import { generate, PREVIEW_DIR, type Job, type Providers } from './generate.js';
 import { MAX_CLIP_S, MIN_CLIP_S, seriesOptions } from './product.js';
+import { isClipDesign, MIN_SHORT_S, MIN_VIDEO_S } from './special.js';
+import { voxelStyleOf } from './voxel-plan.js';
 import { generateSeries } from './series-generate.js';
 import { ProjectStore, RUNNING, safeDir, safeFile, type Project } from './store.js';
 import { PipelineError, type Voice } from './types.js';
@@ -32,7 +34,11 @@ const common = {
   musica: z.boolean().default(true),
   subtitulos: z.boolean().default(true),
 };
-const NewVideo = z.object({ ...common, duracionS: z.number().int().min(8).max(60).default(20) });
+const NewVideo = z.object({
+  ...common,
+  duracionS: z.number().int().min(MIN_SHORT_S).max(60).default(20),
+  transparente: z.boolean().default(false),
+});
 const NewSeries = z.object({
   ...common,
   producto: z.enum(['historia', 'carrusel']),
@@ -121,9 +127,21 @@ export class VideoService {
   }
 
   /** Valida contra el diseño lo que se va a generar, antes de gastar créditos. */
-  private async designFor(project: Pick<Project, 'diseno' | 'producto' | 'serie' | 'voz'>, id?: string) {
+  private async designFor(
+    project: Pick<Project, 'diseno' | 'producto' | 'serie' | 'voz'> & Partial<Pick<Project, 'duracionS' | 'transparente'>>,
+    id?: string,
+  ) {
     const voice = project.voz !== null;
-    if (project.producto === 'video') return this.videoDesign(project.diseno, voice, id);
+    if (project.producto === 'video') {
+      const found = await this.videoDesign(project.diseno, voice, id);
+      if (project.transparente && (voice || voxelStyleOf(found.design))) {
+        throw new HttpError(400, 'NO_ALPHA', 'El fondo transparente no admite voz ni diseños 3D de bloques.');
+      }
+      if ((project.duracionS ?? MIN_VIDEO_S) < MIN_VIDEO_S && !project.transparente && !isClipDesign(found.design)) {
+        throw new HttpError(400, 'BAD_REQUEST', `Con este diseño la duración mínima es de ${MIN_VIDEO_S} s.`);
+      }
+      return found;
+    }
     const loaded = await this.loadFor(project.diseno, project.producto, id);
     if (!loaded?.design || loaded.dir === null) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
     const name = project.producto === 'historia' ? 'historias' : 'carruseles';
@@ -142,11 +160,12 @@ export class VideoService {
 
   async create(body: unknown): Promise<Project> {
     const producto = (body as { producto?: unknown } | null)?.producto ?? 'video';
-    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null, vista: [], aprobado: false, rehacerEscena: null };
+    const base = { titulo: null, transparente: false, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null, vista: [], aprobado: false, rehacerEscena: null };
     if (producto === 'video') {
       const data = { ...this.parse(NewVideo, body), producto: 'video' as const, serie: null };
       await this.designFor(data);
-      return (await this.store()).create({ ...data, ...base });
+      const { transparente } = data;
+      return (await this.store()).create({ ...base, ...data, musica: data.musica && !transparente, transparente });
     }
     const { piezas, formato, numeracion, duracionS, ...input } = this.parse(NewSeries, body);
     const serie = { total: piezas, formato, numeracion: numeracion ?? input.producto === 'carrusel' };
@@ -308,9 +327,10 @@ export class VideoService {
     return cancelled;
   }
 
-  async video(id: string): Promise<{ root: string; file: string; name: string }> {
+  async video(id: string, format?: unknown): Promise<{ root: string; file: string; name: string }> {
     const store = await this.store();
-    const name = store.read(id).salidas.at(-1);
+    const { salidas } = store.read(id);
+    const name = format === 'mov' ? salidas.findLast((f) => f.endsWith('.mov')) : salidas.at(-1);
     const root = path.join(store.dir(id), 'salidas');
     if (!name || !safeFile(root, name)) throw new HttpError(404, 'NOT_FOUND', 'Este proyecto no tiene vídeo.');
     return { root, file: name, name: `${id}-${name}` };
@@ -418,9 +438,9 @@ export class VideoService {
         report,
       };
       if (project.producto === 'video') {
-        const output = await generate(job);
-        if (output === null) report({ estado: 'revision', progreso: 1, cola: null });
-        else report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, output] });
+        const files = await generate(job);
+        if (files === null) report({ estado: 'revision', progreso: 1, cola: null });
+        else report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, ...files] });
       } else {
         await generateSeries(job);
         report({ estado: 'completado', progreso: 1, cola: null });

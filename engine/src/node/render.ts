@@ -36,7 +36,7 @@ export interface RenderVideoResult {
   width: number;
   height: number;
   fps: number;
-  codec: "h264" | "prores";
+  codec: "h264" | "prores" | "vp9";
   /** pix_fmt solicitado. */
   pixelFormat: string;
   muted: boolean;
@@ -48,27 +48,29 @@ export type Graficos = "software" | "gpu" | "swangle" | "swiftshader" | "angle" 
 export const glDe = (graficos: Graficos = "software", plataforma: NodeJS.Platform = process.platform) =>
   graficos === "software" ? ("swangle" as const) : graficos === "gpu" ? (plataforma === "linux" ? ("angle-egl" as const) : ("angle" as const)) : graficos;
 /** Solo los specs con 3D cambian las opciones de Chrome. */
-export const opcionesChrome = (spec: VideoSpec, graficos?: Graficos) => (spec.escenas.some((e) => e.componente === "escena_voxel") ? { gl: glDe(graficos) } : {});
+export const opcionesChrome = (spec: VideoSpec, graficos?: Graficos) => (spec.escenas.some((e) => e.componente === "escena_voxel" || e.componente === "objeto3d") ? { gl: glDe(graficos) } : {});
 
 const hasAudio = (spec: VideoSpec): boolean => !spec.transparente && !!(spec.audio.voz || spec.audio.musica || spec.audio.efectos.length);
 
 /** Parámetros de renderMedia derivados del spec (único sitio con la selección de codec/píxel/escala). */
-export const renderParams = (spec: VideoSpec) => {
+export const renderParams = (spec: VideoSpec, outputPath = "") => {
+  // Alfa para web: VP9 en .webm; lo reproduce el navegador, a diferencia de ProRes.
+  const webm = spec.transparente && path.extname(outputPath).toLowerCase() === ".webm";
   const o = opcionesRender(spec);
   const d = dimensionesSalida(spec);
   return {
-    codec: o.codec,
+    codec: webm ? ("vp9" as const) : o.codec,
     /** Escala ajustada para que ancho y alto de salida sean enteros y pares (Remotion lo exige). */
     scale: d.scale,
     width: d.width,
     height: d.height,
-    pixelFormat: o.pixelFormat,
+    pixelFormat: webm ? ("yuva420p" as const) : o.pixelFormat,
     imageFormat: o.imageFormat,
-    proResProfile: o.proResProfile,
+    proResProfile: webm ? undefined : o.proResProfile,
     // h264: crf 16 y audio AAC; ProRes 4444: sin crf, sin audio.
     ...(o.codec === "h264" ? { crf: VIDEO_CRF, audioCodec: "aac" as const } : {}),
     muted: o.muted || !hasAudio(spec),
-    extension: o.codec === "prores" ? ".mov" : ".mp4",
+    extension: webm ? ".webm" : o.codec === "prores" ? ".mov" : ".mp4",
   };
 };
 
@@ -89,7 +91,7 @@ const isCancel = (e: unknown, signal?: AbortSignal) => !!signal?.aborted || /can
  */
 export const renderVideo = async (o: RenderVideoOptions): Promise<RenderVideoResult> => {
   const spec = parseSpecOrThrow(o.spec);
-  const p = renderParams(spec);
+  const p = renderParams(spec, o.outputPath);
   if (path.extname(o.outputPath).toLowerCase() !== p.extension) throw new Error(`La salida debe terminar en ${p.extension}`);
   mkdirSync(path.dirname(o.outputPath), { recursive: true });
   const browserExecutable = resolveBrowserExecutable(o.browserExecutable);

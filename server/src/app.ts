@@ -255,7 +255,7 @@ export function createApp(deps: AppDeps): Express {
     res.status(202).json(await videos.retry(req.params.id));
   });
   api.get('/projects/:id/video', async (req, res, next) => {
-    const { root, file, name } = await videos.video(req.params.id);
+    const { root, file, name } = await videos.video(req.params.id, req.query.formato);
     res.attachment(name);
     res.sendFile(file, { root, cacheControl: false }, (error) => {
       if (error && !res.headersSent) next(error);

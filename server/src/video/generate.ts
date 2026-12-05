@@ -3,12 +3,13 @@ import { existsSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
-import { readDesignFile, resolveDesignFile, type FileKind } from '../design-files.js';
+import { DesignFileError, readDesignFile, resolveDesignFile, type FileKind } from '../design-files.js';
 import type { Design } from '../design.js';
 import { sanitizeSvg } from '../svg.js';
 import { assembleSpec, normalizeNarration, type AssembleInput } from './assemble.js';
 import { startAssetServer, type AssetServer } from './assets.js';
 import { ATTACHMENTS_DIR } from './attachments.js';
+import { backgroundClip, isClipDesign } from './special.js';
 import { parsePlan, planJsonSchema, planPrompt, voxelPlan, type Plan, type PlanContext } from './plan.js';
 import { VOXEL_MAX_TOKENS, voxelItemJsonSchema, voxelRules, voxelStyleOf } from './voxel-plan.js';
 import { strictify } from './json-schema.js';
@@ -64,6 +65,8 @@ export function planContext(job: Job, project: Project, dir: string): PlanContex
     design: job.design.design,
     durationS: project.duracionS,
     voice: project.voz !== null,
+    clip: project.producto === 'video' && isClipDesign(job.design.design),
+    transparent: project.transparente,
     maxWords: project.maxPalabras,
     media: visual.map((a) => ({ name: a.name, type: a.type as 'imagen' | 'video' })),
     texts: project.adjuntos
@@ -204,6 +207,15 @@ export async function designAssetUrls(assets: AssetServer, { design, dir }: { de
     const source = ext === '.svg' ? sanitizeSvg(await readDesignFile(dir, relative, kind)) : await resolveDesignFile(dir, relative, kind);
     urls.set(relative, await assets.add(ext, source));
   }
+  // El vídeo de fondo es opcional: si no está en la carpeta, se genera sin él.
+  const clip = backgroundClip(design);
+  if (clip) {
+    try {
+      urls.set(clip.file, await assets.add(path.extname(clip.file), await resolveDesignFile(dir, clip.file, 'video')));
+    } catch (error) {
+      if (!(error instanceof DesignFileError && error.missing)) throw error;
+    }
+  }
   return urls;
 }
 
@@ -295,8 +307,8 @@ async function preview(job: Job, project: Project, dir: string, plan: Plan, only
   job.report({ vista: vista.sort((a, b) => a.n - b.n), rehacerEscena: null });
 }
 
-/** Devuelve el vídeo hecho o null si se ha quedado esperando la revisión de las escenas. */
-export async function generate(job: Job): Promise<string | null> {
+/** Devuelve los ficheros hechos (el último es el que se reproduce) o null si se ha quedado esperando la revisión de las escenas. */
+export async function generate(job: Job): Promise<string[] | null> {
   const { store, id, design, signal } = job;
   const dir = store.dir(id);
   let plan = await makePlan(job, store.read(id), dir);
@@ -314,8 +326,10 @@ export async function generate(job: Job): Promise<string | null> {
   signal.throwIfAborted();
 
   const outputs = outputsDir(dir);
-  const output = nextVersion(outputs, 'video', 'mp4');
-  const tmp = path.join(outputs, `tmp-${output}`);
+  // Con alfa: ProRes 4444 para editar y VP9 (.webm) para la web y la vista previa.
+  const first = nextVersion(outputs, 'video', project.transparente ? 'mov' : 'mp4');
+  const files = project.transparente ? [first, first.replace(/mov$/, 'webm')] : [first];
+  const temps = files.map((file) => path.join(outputs, `tmp-${file}`));
 
   try {
     await withAssets(job, project, dir, async (assets) => {
@@ -327,25 +341,29 @@ export async function generate(job: Job): Promise<string | null> {
         subtitles: project.subtitulos,
         media: assets.media,
         asset: assets.asset,
+        transparent: project.transparente,
       });
       job.report({ estado: 'renderizando', progreso: 0.2 });
       let last = 0.2;
-      await job.renderer.render({
-        spec,
-        outputPath: tmp,
-        signal,
-        onProgress: (p) => {
-          const progreso = Math.min(0.99, 0.2 + 0.8 * p);
-          if (progreso - last < 0.01 || signal.aborted) return;
-          last = progreso;
-          job.report({ progreso });
-        },
-      });
+      for (const [i, tmp] of temps.entries()) {
+        signal.throwIfAborted();
+        await job.renderer.render({
+          spec,
+          outputPath: tmp,
+          signal,
+          onProgress: (p) => {
+            const progreso = Math.min(0.99, 0.2 + (0.8 * (i + p)) / temps.length);
+            if (progreso - last < 0.01 || signal.aborted) return;
+            last = progreso;
+            job.report({ progreso });
+          },
+        });
+      }
     });
     signal.throwIfAborted();
-    renameSync(tmp, path.join(outputs, output));
-    return output;
+    files.forEach((file, i) => renameSync(temps[i]!, path.join(outputs, file)));
+    return files;
   } finally {
-    rmSync(tmp, { force: true });
+    for (const tmp of temps) rmSync(tmp, { force: true });
   }
 }

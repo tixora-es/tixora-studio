@@ -59,14 +59,25 @@ export function seriesPrompt(ctx: SeriesContext, redo?: Redo): { system: string;
   const system = [
     `Eres guionista y director de arte. Planificas ${what} de una sola vez: coherente, con orden y sin repetir ideas.`,
     'Devuelves solo el plan en el JSON pedido, en el idioma del encargo.',
-    ...(ctx.voxel ? voxelRules(ctx.voxel) : ['Compón cada pieza con escenas de este catálogo:', ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`)]),
+    ...(ctx.voxel
+      ? voxelRules(ctx.voxel)
+      : ctx.panorama
+        ? [
+            'Las diapositivas son tramos de UN lienzo panorámico ilustrado que se desliza: cada pieza es una sola escena `panorama`.',
+            '- Titulares de 1 a 3 palabras; `destacada` es una de ellas. `texto` en una frase corta.',
+            '- Cada tramo lleva `ilustracion`; varíalas y que cuenten la historia. `aviso` es opcional.',
+            '- Cada tramo salvo el último lleva `cruza`: el objeto que queda partido entre él y el siguiente.',
+            '- Si la historia recorre un día, pon `momento` en todos los tramos, en orden; si no, en ninguno.',
+            '- El último lleva `boton` y `guarda`.',
+          ]
+        : ['Compón cada pieza con escenas de este catálogo:', ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`)]),
     'Reglas:',
     redo
       ? `- Devuelve en \`piezas\` UNA sola pieza: la nueva pieza ${redo.n} de ${ctx.total}.`
       : `- Exactamente ${ctx.total} piezas, en orden.`,
     `- ${format}`,
     `- Una imagen lleva una sola escena; un clip, entre 1 y ${clipScenes(ctx)}.`,
-    ...(!ctx.voxel && ctx.roles.some(Boolean)
+    ...(!ctx.voxel && !ctx.panorama && ctx.roles.some(Boolean)
       ? [
           `- Roles: ${ctx.roles.map((r, i) => `pieza ${i + 1} ${r ?? 'libre'}`).join(', ')}.`,
           `- La portada es el gancho y empieza con ${COVER.join(' o ')}.`,
@@ -75,7 +86,7 @@ export function seriesPrompt(ctx: SeriesContext, redo?: Redo): { system: string;
       : []),
     '- No escribas numeración de piezas ni «desliza»: lo añade la aplicación.',
     '- Textos en pantalla muy breves y legibles.',
-    ...(ctx.voxel ? [] : LOOK_RULES),
+    ...(ctx.voxel || ctx.panorama ? [] : LOOK_RULES),
     ...(ctx.voxel?.estilo === 'portada' ? ['- Cada portada lleva `etiqueta` (número y tema), `titular` con una o dos palabras en `destacadas` y `tarjeta`.'] : []),
     ...(ctx.design.producto.porTipo[ctx.type]?.bucle && !ctx.voice && ctx.format !== 'imagen'
       ? ['- Cada clip es un bucle que se repite: usa una sola escena que se entienda empezando en cualquier vuelta.']
@@ -126,13 +137,13 @@ export function parseSeries(raw: unknown, ctx: SeriesContext, positions: number[
   const result = piezas.map((piece, i): Piece => {
     const at = `piezas[${i}]`;
     const tipo: PieceKind = ctx.format === 'mixto' ? (piece.tipo ?? 'imagen') : ctx.format;
-    const limit = tipo === 'imagen' ? 1 : clipScenes(ctx);
+    const limit = tipo === 'imagen' || ctx.panorama ? 1 : clipScenes(ctx);
     if (piece.escenas.length > limit) errors.push(`${at}.escenas: máximo ${limit}`);
     const voice = ctx.voice && tipo === 'animacion';
     errors.push(...checkScenes(piece.escenas, ctx, voice).map((e) => `${at}.${e}`));
     const role = ctx.roles[positions[i]! - 1];
-    if (!ctx.voxel && role === 'portada' && !COVER.includes(piece.escenas[0]!.componente)) errors.push(`${at}: la portada usa ${COVER.join(' o ')}`);
-    if (!ctx.voxel && role === 'cierre' && !piece.escenas.some((s) => s.componente === 'cierre_cta')) errors.push(`${at}: el cierre usa cierre_cta`);
+    if (!ctx.voxel && !ctx.panorama && role === 'portada' && !COVER.includes(piece.escenas[0]!.componente)) errors.push(`${at}: la portada usa ${COVER.join(' o ')}`);
+    if (!ctx.voxel && !ctx.panorama && role === 'cierre' && !piece.escenas.some((s) => s.componente === 'cierre_cta')) errors.push(`${at}: el cierre usa cierre_cta`);
     const words = piece.escenas.reduce((n, s) => n + s.narracion.split(/\s+/).filter(Boolean).length, 0);
     if (voice && words > clipWords(ctx)) errors.push(`${at}: narración de ${words} palabras (máximo ${clipWords(ctx)})`);
     return { ...piece, tipo };
