@@ -10,6 +10,35 @@ import { formatDate, isActive, PRODUCT_LABEL, projectTitle, STATE_LABEL } from '
 import { useSetup } from '../lib/setup';
 import { SeriesView } from './SeriesView';
 
+/** «Diseño libre»: los colores propuestos y la opción de guardarlos como diseño de la carpeta. */
+function FreeDesign({ project }: { project: ProjectView }) {
+  const queryClient = useQueryClient();
+  const libre = project.libre!;
+  const [name, setName] = useState(libre.nombre);
+  const save = useMutation({
+    mutationFn: () => api.saveFreeDesign(project.id, name),
+    onSuccess: () => Promise.all([queryClient.invalidateQueries({ queryKey: ['project', project.id] }), queryClient.invalidateQueries({ queryKey: ['designs'] })]),
+  });
+  return (
+    <section className="fr-box" aria-label="Diseño libre">
+      <h2 className="ct-form-title">Diseño libre: {libre.nombre}</h2>
+      <p className="ds-colors" aria-label="Colores propuestos">{libre.colores.map((c, i) => <span key={i} style={{ background: c }} title={c} />)}</p>
+      {libre.guardado ? (
+        <p className="st-help" role="status">Guardado como diseño «{libre.guardado}». <a className="ct-again" href={`/disenos/editar?d=${encodeURIComponent(libre.guardado)}`}>Editarlo</a></p>
+      ) : (
+        <form className="ct-form" noValidate onSubmit={(e) => { e.preventDefault(); if (name.trim()) save.mutate(); }}>
+          <div className="ct-fg">
+            <label htmlFor="fr-name" className="ct-label font-label">Guardar este estilo como diseño</label>
+            <input id="fr-name" className="ct-field" value={name} maxLength={100} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          </div>
+          <div className="st-actions"><Button type="submit" disabled={save.isPending || !name.trim()}>{save.isPending ? 'Guardando…' : 'Guardar como diseño'}</Button></div>
+          {save.error && <ErrorBox title="No se ha podido guardar" error={save.error} />}
+        </form>
+      )}
+    </section>
+  );
+}
+
 function Player({ project }: { project: ProjectView }) {
   const file = project.salidas.at(-1)!;
   const { data, error, refetch } = useQuery({
@@ -79,7 +108,7 @@ export function VideoPage({ id }: { id: string }) {
   }
 
   const rows = [
-    ['Diseño', designs.find((d) => d.folder === p.diseno)?.info?.nombre ?? p.diseno],
+    ['Diseño', p.diseno === '_libre' ? `Diseño libre${p.libre ? `: ${p.libre.nombre}` : ''}` : (designs.find((d) => d.folder === p.diseno)?.info?.nombre ?? p.diseno)],
     ['Creado', formatDate(p.creado)],
     ...(p.serie
       ? [
@@ -145,6 +174,7 @@ export function VideoPage({ id }: { id: string }) {
           </div>
         </>
       )}
+      {p.libre && <FreeDesign project={p} />}
       {actionError && <ErrorBox title="No se ha podido hacer" error={actionError} />}
     </Page>
   );

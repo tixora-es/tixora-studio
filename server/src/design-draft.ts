@@ -2,6 +2,7 @@
 // resultado con el mismo esquema que usa para cargar cualquier diseño.
 import { FORMATOS, MODOS_LOGO, TIPOS_TRANSICION } from '@studio-local/engine/spec';
 import { z } from 'zod';
+import { contrast } from './contrast.js';
 import { type Json, DESIGN_FORMAT, type Design } from './design.js';
 import { relativePathError } from './design-files.js';
 import { CATALOG_FAMILIES, catalogFont, FONT_CATALOG } from './fonts-catalog.js';
@@ -75,19 +76,7 @@ export function defaultDraft(): Draft {
 }
 
 // ---------------------------------------------------------------- legibilidad
-const channel = (v: number) => {
-  const c = v / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-const luminance = (color: string) => {
-  const n = parseInt(color.slice(1, 7), 16);
-  return 0.2126 * channel((n >> 16) & 255) + 0.7152 * channel((n >> 8) & 255) + 0.0722 * channel(n & 255);
-};
-/** Razón de contraste WCAG entre dos colores #rrggbb. */
-export function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
-  return (hi + 0.05) / (lo + 0.05);
-}
+export { contrast };
 
 /** Reglas que el esquema no expresa: tipografías disponibles y texto legible. `strict`: lo que se exige a la IA. */
 export function checkDraft(draft: Draft, strict = false, keep?: Draft['tipografias']): string[] {

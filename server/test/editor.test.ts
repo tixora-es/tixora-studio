@@ -95,7 +95,7 @@ async function launch(providers: Parameters<typeof createApp>[0]['providers'] = 
         origin: base,
         ...(binary ? { 'content-type': 'application/octet-stream' } : body === undefined ? {} : { 'content-type': 'application/json' }),
       },
-      body: binary ?? (body === undefined ? undefined : JSON.stringify(body)),
+      body: binary ? new Uint8Array(binary) : body === undefined ? undefined : JSON.stringify(body),
     });
     const bytes = Buffer.from(await res.arrayBuffer());
     const json = res.headers.get('content-type')?.includes('json') ? JSON.parse(bytes.toString()) : null;

@@ -15,6 +15,16 @@ const design = (voz: boolean) => ({
   folder: 'uno', ok: true, errors: [], samples: [],
   info: { nombre: 'Estilo uno', descripcion: '', ancho: 1080, alto: 1920, tipos: ['video'], colores: [], video: { voz, musica: false } },
 });
+const seriesOptions = { min: 1, max: 10, formatos: ['animacion', 'imagen', 'mixto'], duracionS: 8, ancho: 1080, alto: 1920, voz: true, musica: false, numeracion: false };
+const libre = {
+  folder: '_libre', ok: true, errors: [], samples: [],
+  info: {
+    nombre: 'Diseño libre', descripcion: 'La IA propone el estilo.', ancho: 1080, alto: 1920, tipos: ['video', 'historia', 'carrusel'], colores: [],
+    video: { voz: true, musica: false },
+    series: { historia: seriesOptions, carrusel: { ...seriesOptions, min: 2, alto: 1350, voz: false } },
+  },
+};
+const list = (...designs: unknown[]) => ({ designs, libre });
 const project = (estado: string, extra: object = {}) => ({
   id: 'p1', creado: '2026-01-01T10:00:00Z', titulo: 'Mi vídeo', encargo: 'Un encargo', diseno: 'uno', duracionS: 20, voz: null,
   musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], ...extra,
@@ -47,21 +57,118 @@ describe('guía de primer uso', () => {
   });
   it('con todo puesto ofrece crear', async () => {
     open('/', {
-      'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok({ designs: [design(true)] }),
+      'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list(design(true))),
       'GET /api/projects': ok({ projects: [] }),
     });
     expect((await screen.findByRole('link', { name: /Empezar a crear/ })).getAttribute('href')).toBe('/crear');
   });
   it('/crear explica qué falta', async () => {
-    open('/crear', { 'GET /api/settings': ok(settings(false, true, true)), 'GET /api/designs': ok({ designs: [design(true)] }) });
+    open('/crear', { 'GET /api/settings': ok(settings(false, true, true)), 'GET /api/designs': ok(list(design(true))) });
     expect(await screen.findByText('Falta la clave de OpenAI.')).toBeTruthy();
     expect(screen.queryByLabelText('Qué quieres contar*')).toBeNull();
   });
 });
 
+describe('sin diseños', () => {
+  const empty = { 'GET /api/settings': ok(settings(true, false, true)), 'GET /api/designs': ok(list()), 'GET /api/projects': ok({ projects: [] }) };
+  it('la guía no exige diseños y deja crear', async () => {
+    open('/', empty);
+    expect((await screen.findByRole('link', { name: /Empezar a crear/ })).getAttribute('href')).toBe('/crear');
+    expect(screen.getByText(/Todavía no tienes diseños: no hace falta/)).toBeTruthy();
+    expect(screen.queryByText(/un diseño en la carpeta/)).toBeNull();
+  });
+  it('crear con el diseño libre envía _libre', async () => {
+    const calls = open('/crear', {
+      ...empty, 'POST /api/projects': () => [201, project('borrador')], 'POST /api/projects/p1/generate': () => [202, project('en_cola')],
+    });
+    fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Un vídeo sobre surf' } });
+    expect((screen.getByLabelText('Diseño') as HTMLSelectElement).value).toBe('_libre');
+    expect(screen.getByText(/La IA propone colores, tipografía y composición/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/videos/p1'));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ diseno: '_libre', encargo: 'Un vídeo sobre surf' });
+  });
+  it('un proyecto libre ofrece guardar el estilo como diseño', async () => {
+    const free = project('completado', { diseno: '_libre', libre: { nombre: 'Marea', colores: ['#fff', '#000', '#00f', '#0ff'], guardado: null } });
+    const calls = open('/videos/p1', {
+      'GET /api/projects/p1': ok(free), 'GET /api/designs': ok(list()), 'GET /api/settings': ok(settings(true, true, true)),
+      'GET /api/projects/p1/video': ok({}),
+      'POST /api/projects/p1/save-design': () => [200, { ...free, libre: { ...free.libre, guardado: 'marea' } }],
+    });
+    const name = (await screen.findByLabelText('Guardar este estilo como diseño')) as HTMLInputElement;
+    expect(name.value).toBe('Marea');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar como diseño/ }));
+    await waitFor(() => expect(calls.find((c) => c.url.endsWith('/save-design'))!.body).toEqual({ nombre: 'Marea' }));
+  });
+});
+
+describe('editor de diseños', () => {
+  const ready = { 'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list()) };
+  it('crea un diseño nuevo con lo escrito y vuelve a la lista', async () => {
+    const calls = open('/disenos/nuevo', { ...ready, 'POST /api/designs': () => [201, { folder: 'mi-marca', ok: true, errors: [], samples: [] }] });
+    fireEvent.change(await screen.findByLabelText('Nombre*'), { target: { value: 'Mi marca' } });
+    fireEvent.change(screen.getByLabelText('Selector de acento'), { target: { value: '#aa3300' } });
+    fireEvent.click(screen.getByRole('button', { name: /Guardar diseño/ }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/disenos'));
+    const body = calls.find((c) => c.method === 'POST')!.body as { draft: Record<string, any> };
+    expect(body.draft).toMatchObject({
+      nombre: 'Mi marca', formato: '9:16', tipos: ['video', 'historia', 'carrusel'], incluidas: ['Figtree'],
+      colores: { acento: '#aa3300' }, logo: { claro: null, modo: 'nunca' }, musica: null,
+    });
+  });
+  it('pide un nombre y avisa si el texto no se lee', async () => {
+    const calls = open('/disenos/nuevo', ready);
+    await screen.findByLabelText('Nombre*');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar diseño/ }));
+    expect(await screen.findByText('Pon un nombre.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+    fireEvent.change(screen.getByLabelText('Texto'), { target: { value: '#f4f4f4' } });
+    expect(await screen.findByText(/No se lee: el diseño no se podrá guardar/)).toBeTruthy();
+    expect((screen.getByRole('button', { name: /Guardar diseño/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it('describir con palabras rellena el editor', async () => {
+    open('/disenos/nuevo', {
+      ...ready,
+      'POST /api/designs/suggest': () => [200, { draft: {
+        nombre: 'Marea Viva', descripcion: 'Fresco', formato: '1:1', tipos: ['video'],
+        colores: { fondo: '#f4fbfc', secundario: '#d9eef2', acento: '#0b6e8a', acento2: '#f2a541', texto: '#0d2a33' },
+        tipografias: { titulos: 'Questrial', texto: 'Figtree' }, incluidas: ['Questrial', 'Figtree'], fuentes: [],
+        estilo: { radio: 'pildora', boton: 'solido', corchetes: false, esquinasL: false, transicion: 'fundido' },
+        logo: { nombre: '', claro: null, oscuro: null, modo: 'nunca', posicion: 'arriba_derecha' }, musica: null,
+      } }],
+    });
+    fireEvent.change(await screen.findByLabelText('Cómo es tu estilo'), { target: { value: 'Una escuela de surf luminosa' } });
+    fireEvent.click(screen.getByRole('button', { name: /Proponer estilo/ }));
+    await waitFor(() => expect((screen.getByLabelText('Nombre*') as HTMLInputElement).value).toBe('Marea Viva'));
+    expect((screen.getByLabelText('Títulos') as HTMLSelectElement).value).toBe('Questrial');
+    expect((screen.getByLabelText('Formato') as HTMLSelectElement).value).toBe('1:1');
+  });
+});
+
+describe('galería de diseños', () => {
+  it('ofrece nuevo, duplicar y editar, y borra solo tras confirmar', async () => {
+    const calls = open('/disenos', {
+      'GET /api/designs': ok(list(design(true))), 'DELETE /api/designs/uno': ok({ ok: true }),
+      'POST /api/designs/uno/duplicate': () => [201, design(true)],
+    });
+    expect((await screen.findByRole('link', { name: /Nuevo diseño/ })).getAttribute('href')).toBe('/disenos/nuevo');
+    expect((await screen.findByRole('link', { name: 'Editar Estilo uno' })).getAttribute('href')).toBe('/disenos/editar?d=uno');
+    fireEvent.click(screen.getByRole('button', { name: 'Duplicar Estilo uno' }));
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/duplicate'))).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Borrar Estilo uno' }));
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: /Sí, borrar/ }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE' && c.url === '/api/designs/uno')).toBe(true));
+  });
+  it('sin diseños explica cómo empezar', async () => {
+    open('/disenos', { 'GET /api/designs': ok(list()) });
+    expect(await screen.findByText(/Todavía no tienes diseños/)).toBeTruthy();
+  });
+});
+
 describe('crear', () => {
   const base = (voz: boolean) => ({
-    'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok({ designs: [design(voz)] }),
+    'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list(design(voz))),
   });
   it('solo ofrece lo que el diseño admite y envía el encargo', async () => {
     const calls = open('/crear', {
@@ -140,7 +247,7 @@ describe('historias y carruseles', () => {
       series: { carrusel: options, historia: { ...options, min: 1, ancho: 1080, alto: 1920, voz: true, numeracion: false } },
     },
   };
-  const base = { 'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok({ designs: [both] }) };
+  const base = { 'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list(both)) };
 
   it('carrusel: límites del diseño, sin audio y cuerpo enviado', async () => {
     const calls = open('/crear?producto=carrusel', {
@@ -148,7 +255,7 @@ describe('historias y carruseles', () => {
       'POST /api/projects/p1/generate': () => [202, project('en_cola')],
     });
     fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Cinco consejos' } });
-    expect((screen.getByRole('radio', { name: /Vídeo/ }) as HTMLInputElement).disabled).toBe(true);
+    expect((screen.getByRole('radio', { name: /Vídeo/ }) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByLabelText('Con voz')).toBeNull();
     expect(screen.getByText('Los carruseles no llevan audio.')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Número de piezas'), { target: { value: '2' } });

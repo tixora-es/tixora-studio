@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { Header } from './components/Header';
 import { api } from './lib/api';
 import { useSetup } from './lib/setup';
+import { DesignEditorPage } from './pages/DesignEditorPage';
 import { CreatePage } from './pages/CreatePage';
 import { DesignsPage } from './pages/DesignsPage';
 import { GuidePage } from './pages/GuidePage';
@@ -25,18 +26,20 @@ export function App() {
   const page =
     path === '/ajustes' ? <SettingsPage />
     : path === '/disenos' ? <DesignsPage />
+    : path === '/disenos/nuevo' ? <DesignEditorPage />
+    : path === '/disenos/editar' ? <DesignEditorPage folder={new URLSearchParams(window.location.search).get('d') ?? ''} />
     : path === '/crear' ? <CreatePage />
     : path === '/videos' ? <VideosPage />
     : video ? <VideoPage id={video[1]!} />
     : <HomePage />;
-  const title = { '/ajustes': 'Ajustes', '/disenos': 'Diseños', '/crear': 'Crear', '/videos': 'Proyectos' }[path];
+  const title = { '/ajustes': 'Ajustes', '/disenos': 'Diseños', '/disenos/nuevo': 'Nuevo diseño', '/disenos/editar': 'Editar diseño', '/crear': 'Crear', '/videos': 'Proyectos' }[path];
   useEffect(() => {
     if (title) document.title = `${title} · Tixora Studio`;
   }, [title]);
   return (
     <>
       <a className="skip" href="#contenido">Saltar al contenido</a>
-      <Header current={video ? '/videos' : path} />
+      <Header current={video ? '/videos' : path.startsWith('/disenos') ? '/disenos' : path} />
       <main id="contenido" tabIndex={-1} className="frame">{page}</main>
     </>
   );

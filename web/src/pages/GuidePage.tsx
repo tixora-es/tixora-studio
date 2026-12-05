@@ -24,12 +24,11 @@ export function GuidePage() {
   const [checkFailed, setCheckFailed] = useState(false);
   const { settings, openai, elevenlabs, folderOk, usable, canCreate } = setup;
   const keysDone = openai && elevenlabs;
-  const folderDone = folderOk && usable.length > 0;
+  const folderDone = folderOk;
   const missing = [
     !openai && 'la clave de OpenAI',
     !elevenlabs && 'la clave de ElevenLabs',
     !folderOk && 'la carpeta de diseños',
-    folderOk && !setup.loading && usable.length === 0 && 'un diseño en la carpeta',
   ].filter(Boolean);
 
   return (
@@ -66,18 +65,18 @@ export function GuidePage() {
           <Step n={2} title="Elige la carpeta de diseños" done={folderDone} status={folderDone ? 'Hecho' : 'Pendiente'}>
             <p className="st-help">
               {folderDone
-                ? <>{usable.length === 1 ? '1 diseño disponible.' : `${usable.length} diseños disponibles.`} <a className="ct-again" href="/disenos">Ver diseños</a></>
-                : 'Es tu base de datos: guarda los estilos y todo lo que crees. Descomprime dentro tus diseños.'}
+                ? <>{usable.length === 0 ? 'Todavía no tienes diseños: no hace falta.' : usable.length === 1 ? '1 diseño disponible.' : `${usable.length} diseños disponibles.`} <a className="ct-again" href="/disenos">{usable.length === 0 ? 'Crear un diseño' : 'Ver diseños'}</a></>
+                : 'Es tu base de datos: guarda los estilos y todo lo que crees. Elige una carpeta aparte; puede estar vacía.'}
             </p>
-            {folderOk && usable.length === 0 && (
-              <ErrorBox title="No hay diseños en esa carpeta" error="Descomprime en ella tus diseños (una carpeta por estilo, con su diseno.json).">
-                <a className="ct-again" href="/disenos">Revisar los diseños</a>
-              </ErrorBox>
+            {folderDone && usable.length === 0 && (
+              <p className="st-help">
+                Puedes crear ya con el «diseño libre» (la IA propone el estilo), crear tus diseños en la app o descomprimir en la carpeta los que tengas.
+              </p>
             )}
             {!folderDone && <div className="ct-form"><DesignsFolder settings={settings} /></div>}
           </Step>
           <Step n={3} title="Crea" done={false} status={canCreate ? 'Disponible' : 'Bloqueado'}>
-            <p className="st-help">Vídeos, historias o carruseles: describe lo que quieres, elige un estilo y deja que el estudio lo monte.</p>
+            <p className="st-help">Vídeos, historias o carruseles: describe lo que quieres, elige un estilo (o deja que la IA lo proponga) y deja que el estudio lo monte.</p>
             <div className="st-actions">
               {canCreate
                 ? <ButtonLink href="/crear">Empezar a crear</ButtonLink>

@@ -30,6 +30,7 @@ const PRODUCTS: { id: Product; label: string }[] = [
   { id: 'carrusel', label: 'Carrusel' },
 ];
 const FORMATS = { animacion: 'Clips animados (MP4)', imagen: 'Imágenes (PNG)', mixto: 'Mezcla: decide la IA' } as const;
+const FREE = '_libre';
 const supports = (d: DesignSummary, product: Product) => Boolean(product === 'video' ? d.info?.video : d.info?.series?.[product]);
 
 const schema = z.object({
@@ -177,11 +178,11 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
         <figure className="cr-preview">
           {design.samples[0]
             ? <Sample folder={design.folder} path={design.samples[0]} alt={`Muestra de ${info.nombre}`} />
-            : <div className="ds-shot" />}
+            : <div className="ds-shot">{design.folder === FREE && <span className="font-label ds-meta">[ LA IA DECIDE ]</span>}</div>}
           <figcaption>
             <span className="cr-name">{info.nombre}</span>
             <span className="ds-meta font-label">{series ? series.ancho : info.ancho}×{series ? series.alto : info.alto}</span>
-            <a className="ct-again" href="/disenos">Ver todos los diseños</a>
+            <a className="ct-again" href="/disenos">{design.folder === FREE ? 'Crear un diseño propio' : 'Ver todos los diseños'}</a>
           </figcaption>
         </figure>
       }
@@ -207,8 +208,11 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
             <div className="ct-fg ct-full">
               <label htmlFor="f-diseno" className="ct-label font-label">Diseño</label>
               <select id="f-diseno" className="ct-field ct-select" {...register('diseno', { onChange: (e) => reset(product, e.target.value) })}>
-                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.info!.nombre}</option>)}
+                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.folder === FREE ? 'Diseño libre: la IA decide el estilo' : d.info!.nombre}</option>)}
               </select>
+              {design.folder === FREE && (
+                <p className="cr-note">La IA propone colores, tipografía y composición según tu encargo. Al terminar podrás guardarlo como diseño.</p>
+              )}
             </div>
             <div className="ct-fg ct-full">
               <label htmlFor="f-encargo" className="ct-label font-label">Qué quieres contar*</label>
@@ -338,7 +342,6 @@ export function CreatePage() {
               error={`Falta ${[
                 !setup.openai && 'la clave de OpenAI',
                 !setup.folderOk && 'la carpeta de diseños',
-                setup.folderOk && setup.usable.length === 0 && 'un diseño en la carpeta',
               ].filter(Boolean).join(' y ')}.`}
             />
             <div className="st-actions"><ButtonLink href="/">Ver los pasos</ButtonLink></div>
@@ -348,11 +351,13 @@ export function CreatePage() {
     );
   }
   const params = new URLSearchParams(window.location.search);
-  const wanted = setup.usable.find((d) => d.folder === params.get('diseno'));
+  // El diseño libre va primero en la lista, pero por defecto se propone uno propio si lo hay.
+  const designs = [setup.libre!, ...setup.usable];
+  const wanted = designs.find((d) => d.folder === params.get('diseno'));
   const asked = PRODUCTS.find((p) => p.id === params.get('producto'))?.id;
-  const fallback = PRODUCTS.find((p) => setup.usable.some((d) => supports(d, p.id)))!.id;
+  const fallback = PRODUCTS.find((p) => designs.some((d) => supports(d, p.id)))!.id;
   const own = wanted && PRODUCTS.find((p) => supports(wanted, p.id))?.id;
-  const product = asked && setup.usable.some((d) => supports(d, asked)) ? asked : (own ?? fallback);
-  const initial = wanted && supports(wanted, product) ? wanted : setup.usable.find((d) => supports(d, product))!;
-  return <CreateForm designs={setup.usable} elevenlabs={setup.elevenlabs} initial={initial.folder} initialProduct={product} />;
+  const product = asked && designs.some((d) => supports(d, asked)) ? asked : (own ?? fallback);
+  const initial = wanted && supports(wanted, product) ? wanted : (setup.usable.find((d) => supports(d, product)) ?? setup.libre!);
+  return <CreateForm designs={designs} elevenlabs={setup.elevenlabs} initial={initial.folder} initialProduct={product} />;
 }

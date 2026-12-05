@@ -1,4 +1,5 @@
 // Único punto de acceso HTTP: añade el token de sesión.
+import type { Draft } from '../../../server/src/design-draft';
 import type {
   ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, VoiceList,
 } from '../../../server/src/api-types';
@@ -45,6 +46,16 @@ async function blob(url: string, missing: string): Promise<Blob> {
   return res.blob();
 }
 
+async function postBlob(url: string, body: unknown, missing: string): Promise<Blob> {
+  const res = await send('POST', url, body);
+  if (!res.ok) {
+    const error = ((await res.json().catch(() => null)) as ApiError | null)?.error;
+    throw new RequestError(error?.code ?? 'UNKNOWN', error?.message ?? missing);
+  }
+  return res.blob();
+}
+
+const design = (folder: string) => `/api/designs/${encodeURIComponent(folder)}`;
 const project = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
 export interface NewProject {
@@ -77,6 +88,18 @@ export const api = {
     request<ProjectView>('POST', `${project(id)}/pieces/${n}/redo`, { instrucciones }),
   zip: (id: string) => blob(`${project(id)}/zip`, 'Descarga no disponible.'),
   designs: () => request<DesignList>('GET', '/api/designs'),
+  designDraft: (folder: string) => request<{ draft: Draft }>('GET', `${design(folder)}/draft`),
+  createDesign: (draft: Draft) => request<DesignSummary>('POST', '/api/designs', { draft }),
+  updateDesign: (folder: string, draft: Draft) => request<DesignSummary>('PUT', design(folder), { draft }),
+  duplicateDesign: (folder: string) => request<DesignSummary>('POST', `${design(folder)}/duplicate`, {}),
+  deleteDesign: (folder: string) => request<{ ok: true }>('DELETE', design(folder)),
+  uploadDesignFile: (folder: string, kind: 'fuente' | 'logo' | 'musica', file: File) =>
+    request<{ path: string }>('PUT', `${design(folder)}/files?kind=${kind}&name=${encodeURIComponent(file.name)}`, file),
+  designAsset: (folder: string, path: string) => blob(`${design(folder)}/asset?path=${encodeURIComponent(path)}`, 'Fichero no disponible.'),
+  suggestDesign: (descripcion: string) => request<{ draft: Draft }>('POST', '/api/designs/suggest', { descripcion }),
+  previewDesign: (draft: Draft, escena: 'portada' | 'cierre', folder?: string) =>
+    postBlob('/api/designs/preview', { draft, escena, folder }, 'No se ha podido preparar la vista previa.'),
+  saveFreeDesign: (id: string, nombre: string) => request<ProjectView>('POST', `${project(id)}/save-design`, { nombre }),
   designImage: (folder: string, path: string) =>
     blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),
   settings: () => request<Settings>('GET', '/api/settings'),
@@ -85,4 +108,4 @@ export const api = {
   saveDesignsDir: (path: string, create = false) => request<Settings>('PUT', '/api/settings/designs-dir', { path, create }),
   folders: (path: string) => request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),
 };
-export type { DesignList, DesignSummary, FolderListing, ProjectState, ProjectView, Provider, Settings };
+export type { Draft, DesignList, DesignSummary, FolderListing, ProjectState, ProjectView, Provider, Settings };
