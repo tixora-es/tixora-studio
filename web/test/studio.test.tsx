@@ -27,7 +27,7 @@ const libre = {
 const list = (...designs: unknown[]) => ({ designs, libre });
 const project = (estado: string, extra: object = {}) => ({
   id: 'p1', creado: '2026-01-01T10:00:00Z', titulo: 'Mi vídeo', encargo: 'Un encargo', diseno: 'uno', duracionS: 20, voz: null,
-  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], libre: null as unknown, ...extra,
+  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], libre: null as { nombre: string; colores: string[]; guardado: string | null } | null, ...extra,
 });
 
 type Route = (body: unknown) => [number, unknown];
@@ -93,7 +93,7 @@ describe('sin diseños', () => {
     const calls = open('/videos/p1', {
       'GET /api/projects/p1': ok(free), 'GET /api/designs': ok(list()), 'GET /api/settings': ok(settings(true, true, true)),
       'GET /api/projects/p1/video': ok({}),
-      'POST /api/projects/p1/save-design': () => [200, { ...free, libre: { ...free.libre, guardado: 'marea' } }],
+      'POST /api/projects/p1/save-design': () => [200, { ...free, libre: { ...free.libre!, guardado: 'marea' } }],
     });
     const name = (await screen.findByLabelText('Guardar este estilo como diseño')) as HTMLInputElement;
     expect(name.value).toBe('Marea');
