@@ -145,7 +145,7 @@ Es una primera versión. Las pruebas usan proveedores simulados: **no se ha veri
 
 - **Remotion:** el render usa [Remotion](https://www.remotion.dev), que **tiene licencia propia**. Es gratuita para particulares y equipos pequeños y de pago para empresas a partir de cierto tamaño. Comprueba tu caso en [remotion.dev/license](https://www.remotion.dev/license).
 - **Fuentes:** Figtree, Questrial y Space Mono, bajo SIL Open Font License 1.1 (textos en [`web/src/assets/fonts/`](web/src/assets/fonts)).
-- **Código:** [MIT](LICENSE). El nombre y el logotipo de Tixora son marca de Tixora y no se incluyen en esa licencia.
+- **Código:** [MIT](LICENSE). El nombre y el logotipo de Tixora son marca de Tixora y no entran en esa licencia ([TRADEMARK.md](TRADEMARK.md)).
 
 ## Desarrollo
 
