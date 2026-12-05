@@ -55,6 +55,7 @@ export async function run(args: string[] = []): Promise<void> {
     if (stopping) return;
     stopping = true;
     clearState(dir, controlToken);
+    videos.markInterrupted();
     server.close();
     server.closeAllConnections();
     // Margen para cerrar el navegador de render; el trabajo se reanuda al volver a arrancar.

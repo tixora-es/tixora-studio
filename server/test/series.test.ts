@@ -300,3 +300,17 @@ describe.runIf(process.env.STUDIO_TEST_RENDER === '1')('render real de una serie
     expect(readFileSync(outputs(id, 'pieza-02-v1.mp4')).subarray(4, 8).toString()).toBe('ftyp');
   }, 600_000);
 });
+
+describe('cierre brusco', () => {
+  it('markInterrupted devuelve a la cola el trabajo en marcha sin contarlo como caída', async () => {
+    const f = fakes();
+    f.renderer.still.mockImplementation(({ signal }) => new Promise((_r, reject) => signal.addEventListener('abort', () => reject(new Error('x')), { once: true })));
+    const app = await launch(f);
+    const id = (await app.request()).json.id as string;
+    await app.call('POST', `/projects/${id}/generate`);
+    await vi.waitFor(() => expect(projectFile(id).estado).toBe('renderizando'), { timeout: 5000 });
+    app.videos.markInterrupted();
+    expect(projectFile(id)).toMatchObject({ estado: 'en_cola', cola: { interrupciones: 0 } });
+    await app.videos.shutdown();
+  });
+});

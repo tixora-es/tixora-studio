@@ -242,6 +242,18 @@ export class VideoService {
     this.pump();
   }
 
+  /** Síncrono: lo usa la señal de cierre, porque Remotion puede terminar el proceso antes de que acabe `shutdown`. */
+  markInterrupted(): void {
+    this.started = false;
+    const current = this.current;
+    if (!current) return;
+    try {
+      new ProjectStore(current.root).update(current.id, { estado: 'en_cola', progreso: 0 });
+    } catch {
+      // se reanudará igualmente como interrumpido
+    }
+  }
+
   /** Corta el trabajo en curso sin darlo por cancelado: se reanuda en el próximo arranque. */
   async shutdown(): Promise<void> {
     this.started = false;
