@@ -4,7 +4,7 @@ import type { ButtonHTMLAttributes, ReactNode } from 'react';
 export function Button({ children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { children: ReactNode }) {
   return (
     <button type="button" className="ct-btn" {...rest}>
-      <span>{children}</span>
+      <span>[ {children} ]</span>
       <span className="ct-btn-box" aria-hidden="true">
         <img src="/flecha-contactar.svg" alt="" width={21} height={20} />
       </span>

@@ -45,3 +45,5 @@
 .fx-item:hover span:first-child { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
 .fx-item:focus-visible { outline: 2px solid var(--ct-blue-t); outline-offset: -2px; }
 .ct-again:disabled { opacity: .55; cursor: default; }
+/* En la web las etiquetas de campo van en mayúsculas. */
+.ct-label { text-transform: uppercase; }

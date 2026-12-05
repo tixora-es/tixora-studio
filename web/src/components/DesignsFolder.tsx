@@ -2,7 +2,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
+import { z } from '../lib/zod';
 import { api, RequestError, type Settings } from '../lib/api';
 import { Button, LinkButton } from './Button';
 import { FolderExplorer } from './FolderExplorer';
