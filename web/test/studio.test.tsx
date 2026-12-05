@@ -9,7 +9,7 @@ vi.mock('../src/lib/nav', () => ({ go }));
 const key = (configured: boolean) => ({ configured, masked: configured ? '••••1234' : null });
 const settings = (openai: boolean, elevenlabs: boolean, folder: boolean) => ({
   keys: { openai: key(openai), elevenlabs: key(elevenlabs) },
-  designsDir: folder ? '/d' : null, designsDirOk: folder, configDir: '/cfg', ready: openai && elevenlabs && folder,
+  designsDir: folder ? '/d' : null, designsDirOk: folder, configDir: '/cfg', ready: openai && folder,
 });
 const design = (voz: boolean) => ({
   folder: 'uno', ok: true, errors: [], samples: [],
@@ -52,7 +52,7 @@ const ok = (json: unknown): Route => () => [200, json];
 describe('guía de primer uso', () => {
   it('indica lo que falta y no deja crear', async () => {
     open('/', { 'GET /api/settings': ok(settings(false, false, false)) });
-    expect(await screen.findByText(/la clave de OpenAI, la clave de ElevenLabs, la carpeta de diseños/)).toBeTruthy();
+    expect(await screen.findByText(/la clave de OpenAI, la carpeta de diseños/)).toBeTruthy();
     expect((screen.getByRole('button', { name: /Empezar a crear/ }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('con todo puesto ofrece crear', async () => {
@@ -66,6 +66,14 @@ describe('guía de primer uso', () => {
     open('/crear', { 'GET /api/settings': ok(settings(false, true, true)), 'GET /api/designs': ok(list(design(true))) });
     expect(await screen.findByText('Falta la clave de OpenAI.')).toBeTruthy();
     expect(screen.queryByLabelText('Qué quieres contar*')).toBeNull();
+  });
+});
+
+describe('ElevenLabs opcional', () => {
+  it('con solo OpenAI y la carpeta, la guía dice que todo está listo', async () => {
+    open('/', { 'GET /api/settings': ok(settings(true, false, true)), 'GET /api/designs': ok(list()), 'GET /api/projects': ok({ projects: [] }) });
+    expect(await screen.findByText('Ya puedes crear.')).toBeTruthy();
+    expect(screen.queryByText(/Falta:/)).toBeNull();
   });
 });
 
@@ -142,6 +150,26 @@ describe('editor de diseños', () => {
     await waitFor(() => expect((screen.getByLabelText('Nombre*') as HTMLInputElement).value).toBe('Marea Viva'));
     expect((screen.getByLabelText('Títulos') as HTMLSelectElement).value).toBe('Questrial');
     expect((screen.getByLabelText('Formato') as HTMLSelectElement).value).toBe('1:1');
+  });
+});
+
+describe('errores de la IA en el editor', () => {
+  it('describir con palabras muestra el motivo, no un error genérico', async () => {
+    open('/disenos/nuevo', {
+      'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list()),
+      'POST /api/designs/suggest': () => [502, { error: { code: 'PROVIDER', message: 'OpenAI: no queda saldo o cuota en tu cuenta. Revisa tu plan y facturación.' } }],
+    });
+    fireEvent.change(await screen.findByLabelText('Cómo es tu estilo'), { target: { value: 'Una escuela de surf luminosa' } });
+    fireEvent.click(screen.getByRole('button', { name: /Proponer estilo/ }));
+    expect(await screen.findByText(/no queda saldo o cuota/)).toBeTruthy();
+  });
+  it('la vista previa muestra el motivo del fallo', async () => {
+    open('/disenos/nuevo', {
+      'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list()),
+      'POST /api/designs/preview': () => [502, { error: { code: 'PROVIDER', message: 'No se ha podido dibujar la vista previa. Inténtalo de nuevo.' } }],
+    });
+    fireEvent.click(await screen.findByRole('button', { name: /Ver con el motor/ }));
+    expect(await screen.findByText(/No se ha podido dibujar la vista previa/)).toBeTruthy();
   });
 });
 

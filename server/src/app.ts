@@ -91,7 +91,8 @@ export function createApp(deps: AppDeps): Express {
       designsDir,
       designsDirOk,
       configDir: config.dir,
-      ready: designsDirOk && keys.openai.configured && keys.elevenlabs.configured,
+      // ElevenLabs es opcional: solo hace falta para las piezas con voz.
+      ready: designsDirOk && keys.openai.configured,
     };
   }
 
@@ -191,7 +192,8 @@ export function createApp(deps: AppDeps): Express {
     res.json({ draft: await editor.suggest(req.body, abortOnClose(res)) });
   });
   api.post('/designs/preview', async (req, res) => {
-    res.type('png').send(await editor.preview(req.body, abortOnClose(res)));
+    const png = await editor.preview(req.body, abortOnClose(res));
+    res.type('png').send(png);
   });
   api.post('/designs', async (req, res) => {
     res.status(201).json(await editor.create(req.body?.draft));
@@ -293,6 +295,11 @@ export function createApp(deps: AppDeps): Express {
   const onError: ErrorRequestHandler = (error, _req, res, _next) => {
     if (error instanceof HttpError) {
       res.status(error.status).json({ error: { code: error.code, message: error.message } });
+      return;
+    }
+    // Fallos de OpenAI, ElevenLabs o del render: el mensaje ya está pensado para el usuario (sin claves ni cuerpos).
+    if (error instanceof PipelineError) {
+      res.status(502).json({ error: { code: 'PROVIDER', message: error.message } });
       return;
     }
     // Errores del parser de JSON: no repetir ni registrar el cuerpo (puede contener una clave).

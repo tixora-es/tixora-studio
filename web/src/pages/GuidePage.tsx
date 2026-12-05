@@ -23,11 +23,12 @@ export function GuidePage() {
   // Si una prueba de clave falla, el aviso no puede desaparecer al completarse el paso.
   const [checkFailed, setCheckFailed] = useState(false);
   const { settings, openai, elevenlabs, folderOk, usable, canCreate } = setup;
-  const keysDone = openai && elevenlabs;
+  // ElevenLabs es opcional: solo hace falta para las piezas con voz.
+  const keysDone = openai;
+  const keysSaved = openai && elevenlabs;
   const folderDone = folderOk;
   const missing = [
     !openai && 'la clave de OpenAI',
-    !elevenlabs && 'la clave de ElevenLabs',
     !folderOk && 'la carpeta de diseños',
   ].filter(Boolean);
 
@@ -47,13 +48,13 @@ export function GuidePage() {
       {settings && !setup.loading && (
         <ol className="gd">
           <Step n={1} title="Pon tus claves" done={keysDone} status={keysDone ? 'Hecho' : 'Pendiente'}>
-            {keysDone && !checkFailed ? (
+            {keysSaved && !checkFailed ? (
               <p className="st-help">OpenAI y ElevenLabs guardadas. <a className="ct-again" href="/ajustes">Cambiar en Ajustes</a></p>
             ) : (
               <>
                 <p className="st-help">
                   OpenAI escribe el guion (platform.openai.com, apartado API keys). ElevenLabs pone la voz (elevenlabs.io, tu
-                  perfil, API keys) y solo se usa en los piezas con voz.
+                  perfil, API keys) y es opcional: solo se usa en las piezas con voz.
                 </p>
                 <div className="ct-form">
                   <KeyField provider="openai" label="OpenAI" status={settings.keys.openai} onCheckFailed={() => setCheckFailed(true)} />

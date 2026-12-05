@@ -20,6 +20,9 @@ const SAFE: Record<DraftFormat, { top: number; bottom: number; left: number; rig
   '21:9': { top: 60, bottom: 60, left: 160, right: 160 },
 };
 
+// Saltos de línea y tabulaciones sí; el resto de caracteres de control, no.
+// eslint-disable-next-line no-control-regex
+const NO_CONTROL = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]*$/;
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'usa un color #rrggbb');
 const family = z.string().trim().min(1).max(60).regex(/^[\p{L}\p{N} _.\-]+$/u, 'nombre de tipografía con caracteres no válidos');
 /** Ruta relativa dentro de la carpeta del diseño; el motor comprueba además que el fichero exista y sea del tipo correcto. */
@@ -31,8 +34,8 @@ export const TRANSICIONES = ['ninguna', ...TIPOS_TRANSICION] as const;
 export const POSICIONES_LOGO = ['arriba_derecha', 'arriba_izquierda', 'abajo_izquierda', 'abajo_derecha', 'centro'] as const;
 
 export const DraftSchema = z.strictObject({
-  nombre: z.string().trim().min(1, 'Pon un nombre.').max(100),
-  descripcion: z.string().trim().max(600).default(''),
+  nombre: z.string().trim().min(1, 'Pon un nombre.').max(100).regex(NO_CONTROL, 'el nombre no puede tener caracteres de control'),
+  descripcion: z.string().trim().max(600).regex(NO_CONTROL, 'la descripción no puede tener caracteres de control').default(''),
   formato: z.enum(DRAFT_FORMATS),
   tipos: z.array(z.enum(PRODUCT_TYPES)).min(1, 'Elige al menos un tipo de producto.').max(3),
   colores: z.strictObject({ fondo: hex, secundario: hex, acento: hex, acento2: hex, texto: hex }),
@@ -117,8 +120,11 @@ export function slugify(name: string): string {
     .replace(/^-+|-+$/g, '')
     .slice(0, 40)
     .replace(/-+$/, '');
-  return slug || 'diseno';
+  return RESERVED.test(slug) ? `${slug}-diseno` : slug || 'diseno';
 }
+
+/** Nombres que Windows reserva para dispositivos: no valen como carpeta ni como fichero. */
+export const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/;
 
 export function uniqueSlug(name: string, taken: (id: string) => boolean): string {
   const base = slugify(name);

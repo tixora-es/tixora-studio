@@ -8,7 +8,7 @@ import { Transform, type Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { DESIGN_FILE, checkRaw, parseDesignJson, type Design, type Json } from './design.js';
 import { KINDS, type FileKind } from './design-files.js';
-import { draftToRaw, includedFiles, type Draft } from './design-draft.js';
+import { draftToRaw, includedFiles, RESERVED, type Draft } from './design-draft.js';
 import { FONT_ASSETS } from './fonts-catalog.js';
 import { HttpError } from './http-error.js';
 import { sanitizeSvg, MAX_SVG_INPUT, SvgError } from './svg.js';
@@ -212,8 +212,9 @@ function safeName(original: string, ext: string, taken: (name: string) => Promis
       .replace(/^-+|-+$/g, '')
       .slice(0, 40) || 'fichero';
   return (async () => {
+    const stem = RESERVED.test(base) ? `${base}-fichero` : base;
     for (let n = 1; n < 1000; n++) {
-      const name = `${base}${n === 1 ? '' : `-${n}`}${ext}`;
+      const name = `${stem}${n === 1 ? '' : `-${n}`}${ext}`;
       if (!(await taken(name))) return name;
     }
     throw new HttpError(409, 'EXISTS', 'Demasiados ficheros con ese nombre.');

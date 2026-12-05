@@ -8,9 +8,10 @@ import { createApp } from '../src/app.js';
 import { ConfigStore } from '../src/config-store.js';
 import { contrast, defaultDraft, draftToRaw, slugify } from '../src/design-draft.js';
 import { SecretStore } from '../src/secrets.js';
+import { openAiPlanner } from '../src/video/openai.js';
 import { engineRenderer } from '../src/video/renderer.js';
 import type { VideoService } from '../src/video/service.js';
-import type { Planner, PlanRequest, Renderer, VoiceProvider } from '../src/video/types.js';
+import { PipelineError, type Planner, type PlanRequest, type Renderer, type VoiceProvider } from '../src/video/types.js';
 
 const TOKEN = 'token-de-prueba-0123456789';
 const PNG = Buffer.concat([Buffer.from([0x89]), Buffer.from('PNG\r\n'), Buffer.alloc(64)]);
@@ -342,6 +343,82 @@ describe('diseño libre', () => {
     expect((await app.call('POST', `/projects/${id}/save-design`, { nombre: 'Otra' })).json.error.code).toBe('ALREADY_SAVED');
     // El diseño guardado ya se puede usar como cualquier otro.
     expect((await app.call('POST', '/projects', { encargo: 'Otro vídeo distinto', diseno: 'escuela-de-surf', duracionS: 20 })).status).toBe(201);
+  });
+});
+
+describe('errores de la IA con mensaje claro', () => {
+  const KEY = 'sk-prueba-openai-0000000000';
+  /** OpenAI simulado con la red: responde `status` y un cuerpo que, como a veces pasa, repite la clave. */
+  const openai = (status: number, error: object) =>
+    openAiPlanner({
+      sleep: async () => {},
+      fetch: (async () => new Response(JSON.stringify({ error: { message: `Incorrect API key provided: ${KEY}`, ...error } }), { status })) as typeof fetch,
+    });
+  const cases: [string, Planner, RegExp][] = [
+    ['sin saldo', openai(429, { code: 'insufficient_quota', type: 'insufficient_quota' }), /no queda saldo/],
+    ['clave rechazada', openai(401, { code: 'invalid_api_key' }), /no reconoce la clave/],
+    ['límite de uso', openai(429, { code: 'rate_limit_exceeded' }), /demasiadas peticiones/],
+    ['sin conexión', openAiPlanner({ sleep: async () => {}, fetch: (async () => { throw new TypeError(`fetch failed ${KEY}`); }) as typeof fetch }), /No se ha podido conectar con OpenAI/],
+  ];
+
+  it.each(cases)('describir un estilo: %s', async (_name, planner, message) => {
+    const app = await launch({ ...fakes(), planner });
+    const res = await app.call('POST', '/designs/suggest', { descripcion: 'Una escuela de surf luminosa' });
+    expect(res.status).toBe(502);
+    expect(res.json.error).toEqual({ code: 'PROVIDER', message: expect.stringMatching(message) });
+    expect(res.bytes.toString()).not.toContain(KEY);
+    expect(res.bytes.toString()).not.toMatch(/error interno/i);
+  });
+
+  it.each(cases)('diseño libre: %s llega al proyecto', async (_name, planner, message) => {
+    const app = await launch({ ...fakes(), planner });
+    const id = (await app.call('POST', '/projects', { encargo: 'Vídeo para una escuela de surf', diseno: '_libre', duracionS: 20 })).json.id as string;
+    await app.call('POST', `/projects/${id}/generate`);
+    await app.videos.idle();
+    const project = projectFile(id);
+    expect(project.estado).toBe('error');
+    expect(project.error).toMatch(message);
+    expect(JSON.stringify(project)).not.toContain(KEY);
+  });
+
+  it('salida inválida de la IA: mensaje claro tras los reintentos', async () => {
+    const f = fakes();
+    f.planner.plan.mockResolvedValue({ ...goodStyle, formato: '9:16', tipografias: { titulos: 'Papyrus', texto: 'Figtree' } });
+    const app = await launch(f);
+    const res = await app.call('POST', '/designs/suggest', { descripcion: 'Una escuela de surf luminosa' });
+    expect(res.status).toBe(502);
+    expect(res.json.error.message).toMatch(/La IA no ha dado un guion válido/);
+    expect(f.planner.plan).toHaveBeenCalledTimes(3);
+  });
+
+  it('sin clave de OpenAI: aviso claro', async () => {
+    secrets.delete('openai');
+    const res = await (await launch()).call('POST', '/designs/suggest', { descripcion: 'Una escuela de surf luminosa' });
+    expect(res.json.error).toMatchObject({ code: 'NO_KEY' });
+  });
+
+  it('vista previa: un fallo del motor no sale como error interno ni filtra detalles', async () => {
+    const f = fakes();
+    f.renderer.still.mockRejectedValueOnce(new Error(`chrome falló en /home/x con ${KEY}`));
+    const app = await launch(f);
+    const bad = await app.call('POST', '/designs/preview', draft());
+    expect(bad.status).toBe(502);
+    expect(bad.json.error.message).toMatch(/No se ha podido dibujar la vista previa/);
+    expect(bad.bytes.toString()).not.toMatch(/chrome|home|sk-/);
+    f.renderer.still.mockRejectedValueOnce(new PipelineError('Ha fallado el render. Comprueba que has ejecutado "npm run setup" y vuelve a intentarlo.'));
+    expect((await app.call('POST', '/designs/preview', draft())).json.error.message).toMatch(/npm run setup/);
+    // Tras un fallo se puede volver a pedir.
+    expect((await app.call('POST', '/designs/preview', draft())).status).toBe(200);
+  });
+});
+
+describe('nombres', () => {
+  it('no admite caracteres de control y evita los nombres reservados de Windows', async () => {
+    const app = await launch();
+    expect((await app.call('POST', '/designs', draft((d) => (d.nombre = 'Uno\u0000dos')))).status).toBe(400);
+    expect((await app.call('POST', '/designs', draft((d) => (d.nombre = 'CON')))).json.folder).toBe('con-diseno');
+    expect(slugify('nul')).toBe('nul-diseno');
+    expect(slugify('Aux 2')).toBe('aux-2');
   });
 });
 

@@ -14,7 +14,7 @@ import { proposeDraft } from './video/design-ai.js';
 import { assembleSpec } from './video/assemble.js';
 import { designAssetUrls } from './video/generate.js';
 import { lstatSync } from 'node:fs';
-import type { Planner, Renderer } from './video/types.js';
+import { PipelineError, type Planner, type Renderer } from './video/types.js';
 
 export type PreviewScene = 'portada' | 'cierre';
 
@@ -172,7 +172,12 @@ export class DesignEditor {
           asset: (relative) => urls.get(relative)!,
         });
         const out = path.join(temp, 'vista.png');
-        await this.deps.renderer.still({ spec, frame: Math.floor(spec.formato.duracionFrames * 0.55), outputPath: out, signal });
+        try {
+          await this.deps.renderer.still({ spec, frame: Math.floor(spec.formato.duracionFrames * 0.55), outputPath: out, signal });
+        } catch (error) {
+          if (signal.aborted || error instanceof PipelineError) throw error;
+          throw new PipelineError('No se ha podido dibujar la vista previa. Inténtalo de nuevo.');
+        }
         return await readFile(out);
       } finally {
         await assets.close();

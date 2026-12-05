@@ -13,8 +13,8 @@ import { VideosPage } from './pages/VideosPage';
 
 /** Primera apertura: la guía. Con todo puesto y algún vídeo hecho, el historial. */
 function HomePage() {
-  const { canCreate, elevenlabs } = useSetup();
-  const complete = canCreate && elevenlabs;
+  const { canCreate } = useSetup();
+  const complete = canCreate;
   const { data } = useQuery({ queryKey: ['projects'], queryFn: api.projects, enabled: complete });
   return complete && data && data.projects.length > 0 ? <VideosPage /> : <GuidePage />;
 }
