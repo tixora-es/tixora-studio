@@ -246,3 +246,6 @@ li.ct-row .ct-again { margin: 0; min-height: 44px; }
   .ed-side .sp { max-width: 220px; }
 }
 @media (max-width: 560px) { .ed-grid { grid-template-columns: minmax(0, 1fr); } }
+
+.ed-ai .ct-fg { margin-top: 18px; }
+.se-product[aria-pressed] { background: none; border: 0; padding: 0; color: var(--text); font-family: inherit; }

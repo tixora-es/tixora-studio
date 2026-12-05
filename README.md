@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <b>App local para crear vídeos verticales: describes lo que quieres, eliges un diseño y se genera en tu ordenador.</b><br>
+  <b>App local para crear vídeos verticales: describes lo que quieres, eliges un diseño (o dejas que la IA lo proponga) y se genera en tu ordenador.</b><br>
   Sin cuentas, sin servidor propio, sin Docker ni base de datos. Pones tus claves de OpenAI y ElevenLabs.
 </p>
 
@@ -26,7 +26,7 @@
 - [Git](https://git-scm.com/downloads)
 - [Node.js](https://nodejs.org/) **22.12 o superior**
 - Conexión a internet para instalar y para llamar a OpenAI y ElevenLabs
-- Una clave de OpenAI y, para vídeos con voz, otra de ElevenLabs
+- Una clave de OpenAI y, para vídeos con voz, otra de ElevenLabs (no hace falta tener diseños: hay «diseño libre» y un editor)
 
 ## Instalación
 
@@ -85,9 +85,11 @@ Abre la URL. La aplicación te guía y no deja generar hasta que esté lo necesa
 
 Al guardar, la clave se comprueba sin gastar créditos (listando modelos o voces). Esa prueba no garantiza que quede saldo ni permiso para generar audio; si algo falla después, el mensaje dice el motivo.
 
-### 2. Elige la carpeta de diseños
+### 2. Elige la carpeta
 
-Es tu "base de datos": guarda los estilos y todo lo que crees. Elige una carpeta aparte (puede estar sincronizada) y descomprime dentro tus diseños, una carpeta por estilo:
+Es tu "base de datos": guarda tus diseños y todo lo que crees. Elige una carpeta aparte (puede estar sincronizada; **puede estar vacía**). **No necesitas ningún diseño previo**: con la carpeta vacía puedes crear con el «diseño libre» (más abajo) o hacer tus diseños en la propia app.
+
+Cada diseño es una carpeta con su `diseno.json`. Si ya tienes diseños, descomprímelos dentro:
 
 ```
 MisDiseños/
@@ -96,7 +98,7 @@ MisDiseños/
     fuentes/  marca/  audio/  muestras/
 ```
 
-**Para probar:** copia las dos carpetas de [`examples/disenos/`](examples/disenos) dentro de tu carpeta. Son ficticias (una panadería y un club de astronomía inventados). Si la carpeta está vacía, la aplicación lo indica y no deja generar.
+**Para probar con diseños:** copia las dos carpetas de [`examples/disenos/`](examples/disenos) dentro de tu carpeta. Son ficticias (una panadería y un club de astronomía inventados).
 
 ![Galería de diseños](docs/img/disenos.png)
 
@@ -109,6 +111,24 @@ Elige el producto (vídeo, historias o carrusel), describe lo que quieres, elige
 | ![Formulario de creación](docs/img/crear.png) | ![Vídeo terminado](docs/img/video.png) |
 
 Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/`. La cola genera un trabajo cada vez. Las historias admiten voz (apagada por defecto); los carruseles no llevan audio.
+
+## Diseños: libre, editor y descripción con palabras
+
+Un diseño son colores, tipografías, logo, música, formato y los tipos de producto para los que sirve. Hay tres formas de tener uno:
+
+- **Diseño libre.** En *Crear*, elige «Diseño libre»: la IA propone colores, tipografía y composición según tu encargo y la app los usa en esa creación. La propuesta son **datos** (nunca código), validados contra el esquema del motor, con una comprobación de legibilidad del texto. Al terminar, el proyecto te deja **guardarlo como diseño** en tu carpeta.
+- **Editor.** En *Diseños → Nuevo diseño* (o *Editar* y *Duplicar* en cada diseño) ajustas nombre, formato, tipos de producto, colores, tipografías (las tres incluidas, con su licencia, o las que subas), esquinas, botones, transición, logo y música. Verás una maqueta al instante y, con *Ver con el motor*, una imagen dibujada por el propio motor de vídeo. Borrar pide confirmación y no toca enlaces ni trabajos en curso. Editar un diseño conserva todo lo que el editor no gestiona.
+- **Describirlo con palabras.** En el editor, cuenta el estilo y la IA rellena los campos; tú los ajustas antes de guardar. Usa tu clave de OpenAI.
+
+| Editor | Vista previa del motor |
+|---|---|
+| ![Editor de diseños](docs/img/editor.png) | ![Vista previa real](docs/img/editor-vista-previa.png) |
+
+| Crear con diseño libre | Guardarlo como diseño |
+|---|---|
+| ![Crear con diseño libre](docs/img/crear-libre.png) | ![Guardar el estilo propuesto](docs/img/diseno-libre.png) |
+
+Lo que sube el usuario (tipografías, logos, música) se comprueba por tipo, tamaño y contenido; los SVG se sanean y las rutas no pueden salir de la carpeta del diseño. Las tipografías que subas son responsabilidad tuya (licencia). Cada guardado se prepara aparte, se valida con el motor y solo entonces se publica, así que nunca queda un diseño a medias.
 
 ## Seguridad
 
@@ -137,6 +157,7 @@ Es una primera versión. Las pruebas usan proveedores simulados: **no se ha veri
 | Voz y subtítulos | Implementado; probado solo con voz simulada, sin verificar con ElevenLabs |
 | Música del diseño y adjuntos | Implementado; probado con datos de prueba, sin verificar con las API reales |
 | Historias y carruseles (series de 1 a 10 con un solo guion, PNG y clips, numeración, rehacer una pieza, ZIP) | Implementado; probado con guion simulado y render real en Linux, sin verificar con las API reales. Fidelidad parcial al diseño |
+| Diseño libre, editor de diseños (crear, duplicar, editar, borrar), descripción con palabras y vista previa | Implementado; probado con IA simulada y render real en Linux, sin verificar con la API real |
 | Mayor fidelidad a cada diseño | Hoja de ruta |
 | Escenas voxel generadas por encargo | Hoja de ruta |
 | Especiales (panorama, curso, 3D pre-renderizado, objetos con transparencia) | Hoja de ruta |
@@ -170,6 +191,10 @@ Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (
 | `POST /projects/:id/generate` · `/cancel` · `/retry` | Generar, cancelar, reintentar |
 | `DELETE /projects/:id` | Borrar un borrador |
 | `GET /projects` · `/projects/:id` · `/projects/:id/video` | Estado, progreso y descarga |
+| `POST /projects/:id/save-design` | `{ nombre }`: guarda el estilo del «diseño libre» (`diseno: "_libre"`) como diseño |
+| `GET /designs/:folder/draft` · `POST /designs` · `PUT /designs/:folder` · `DELETE /designs/:folder` · `POST /designs/:folder/duplicate` | Editor (el cuerpo es un borrador validado) |
+| `PUT /designs/:folder/files?kind=fuente\|logo\|musica&name=` | Subida binaria confinada al diseño |
+| `POST /designs/suggest` · `POST /designs/preview` | Estilo a partir de una descripción · imagen del motor |
 
 Diseño: `<carpeta>/<id>/diseno.json` (formato `tixora-diseno/1`). El nombre de la carpeta debe coincidir con el `id`. Las rutas son relativas, con `/`, y no pueden salir de la carpeta del diseño (tampoco con enlaces).
 

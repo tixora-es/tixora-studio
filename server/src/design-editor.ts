@@ -172,7 +172,7 @@ export class DesignEditor {
           asset: (relative) => urls.get(relative)!,
         });
         const out = path.join(temp, 'vista.png');
-        await this.deps.renderer.still({ spec, frame: spec.formato.duracionFrames - 1, outputPath: out, signal });
+        await this.deps.renderer.still({ spec, frame: Math.floor(spec.formato.duracionFrames * 0.55), outputPath: out, signal });
         return await readFile(out);
       } finally {
         await assets.close();
