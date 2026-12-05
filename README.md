@@ -30,10 +30,10 @@
 
 ## Instalación
 
-Un comando por línea (así funciona igual en PowerShell, CMD y bash). Cambia `<URL-del-repositorio>` por la dirección que muestra el botón **Code** de esta página.
+Un comando por línea (así funciona igual en PowerShell, CMD y bash). Copia la dirección de esta página tal cual.
 
 ```
-git clone <URL-del-repositorio> tixora-studio
+git clone https://github.com/tixora-es/tixora-studio.git tixora-studio
 cd tixora-studio
 npm run setup
 npm start
