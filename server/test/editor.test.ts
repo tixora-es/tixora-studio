@@ -192,13 +192,6 @@ describe('editor de diseños', () => {
     expect(copy.json).toMatchObject({ folder: 'mi-estilo-copia', info: { nombre: 'Mi estilo (copia)' } });
     expect(JSON.parse(readFileSync(path.join(designs, 'mi-estilo-copia', 'diseno.json'), 'utf8')).id).toBe('mi-estilo-copia');
 
-    const outside = path.join(tmp, 'otro');
-    mkdirSync(outside);
-    writeFileSync(path.join(outside, 'importante.txt'), 'x');
-    symlinkSync(outside, path.join(designs, 'enlace'));
-    expect((await app.call('DELETE', '/designs/enlace')).status).toBe(404);
-    expect(existsSync(path.join(outside, 'importante.txt'))).toBe(true);
-
     f.renderer.still.mockImplementation(({ signal }) => new Promise((_r, reject) => signal.addEventListener('abort', () => reject(new Error('x')), { once: true })));
     const busy = app;
     const id = (await busy.call('POST', '/projects', { encargo: 'Encargo de prueba', diseno: 'mi-estilo', producto: 'historia', piezas: 1, formato: 'imagen' })).json.id;
@@ -209,6 +202,16 @@ describe('editor de diseños', () => {
     await busy.videos.idle();
     expect((await app.call('DELETE', '/designs/mi-estilo')).status).toBe(200);
     expect((await app.call('DELETE', '/designs/mi-estilo')).status).toBe(404);
+  });
+
+  it.skipIf(process.platform === 'win32')('no borra a través de un enlace simbólico', async () => {
+    const app = await launch();
+    const outside = path.join(tmp, 'otro');
+    mkdirSync(outside);
+    writeFileSync(path.join(outside, 'importante.txt'), 'x');
+    symlinkSync(outside, path.join(designs, 'enlace'));
+    expect((await app.call('DELETE', '/designs/enlace')).status).toBe(404);
+    expect(existsSync(path.join(outside, 'importante.txt'))).toBe(true);
   });
 
   it('sube tipografías, logo y música confinados, con su contenido comprobado', async () => {
