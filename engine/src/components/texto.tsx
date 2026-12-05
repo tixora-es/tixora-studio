@@ -13,7 +13,7 @@ export const Titular: React.FC<PropsDe["titular"]> = (p) => {
   const horiz = c.orient === "horizontal";
   const anim = useAnim(0, p.animacion);
   const boxW = horiz ? c.area.w * 0.82 : c.area.w - 28;
-  const size = fitText(p.texto, boxW, c.area.h * (p.subtitulo ? 0.5 : 0.62), { max: th.ts(horiz ? 150 : 150), min: 36, lineHeight: 0.95 });
+  const size = fitText(p.texto, boxW, c.area.h * (p.subtitulo ? 0.5 : 0.62), { max: th.titulo(150), min: 36, lineHeight: 0.95 });
   const centro = p.alineacion === "centro";
   const hasEyebrow = !!(p.etiqueta || p.numero);
   const subSize = th.ts(horiz ? 44 : 46);

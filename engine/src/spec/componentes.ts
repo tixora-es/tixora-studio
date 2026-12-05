@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAQUETAS } from "./maquetas";
 
 /**
  * Catálogo de componentes SIN React: id, metadatos y `propsSchema` (Zod).
@@ -30,6 +31,7 @@ export const ANIMACIONES_TEXTO = [
   "mascara",
   "letra_a_letra",
   "rebote",
+  "ola",
   "sin_animacion",
 ] as const;
 export type AnimacionTexto = (typeof ANIMACIONES_TEXTO)[number];
@@ -178,6 +180,8 @@ export const COMPONENTES_META: Record<string, ComponenteMeta> = Object.fromEntri
     meta({ id: "cierre_cta", nombre: "Cierre con CTA", categoria: "cierre", estado: "existente", minMedios: 0, descripcion: "Cierre de marca: titular con palabra resaltada, botón CTA con flecha, pasos y contacto.", propsSchema: CierreCtaProps }),
   ].map((m) => [m.id, m]),
 );
+
+for (const m of MAQUETAS) COMPONENTES_META[m.id] = m;
 
 export const COMPONENTE_IDS = Object.keys(COMPONENTES_META);
 

@@ -36,7 +36,10 @@ export const DesignSchema = z.object({
   transicion: TransicionSchema.prefault({}),
   estructura: z.record(z.string(), z.unknown()).default({}),
   subtitulos: SubtitulosSchema.prefault({}),
-  audio: AudioSchema.prefault({}),
+  // `recursosExtra`: sonidos disponibles sin momento fijo (p. ej. ding o error); sus rutas se comprueban aparte.
+  audio: AudioSchema.extend({
+    recursosExtra: z.array(z.object({ src: z.string(), uso: z.string().optional() })).max(32).default([]),
+  }).prefault({}),
   recursos: z.record(z.string(), z.unknown()).default({}),
 });
 export type Design = z.infer<typeof DesignSchema>;
@@ -86,7 +89,7 @@ function extractFiles(raw: Json): { data: Json; refs: FileRef[]; restore: (desig
     take(audio.voz, 'src', 'audio.voz', 'audio');
     take(audio.musica, 'src', 'audio.musica', 'audio');
     list(audio.efectos).forEach((e, i) => take(e, 'src', `audio.efectos.${i}`, 'audio'));
-    // El motor no usa `recursosExtra`: solo se comprueban las rutas.
+    // Solo se comprueban las rutas: se usan por nombre de fichero (ding, error…).
     list(audio.recursosExtra).forEach((e, i) => {
       if (isObject(e) && typeof e.src === 'string') {
         refs.push({ where: `audio.recursosExtra.${i}.src`, relative: e.src, kind: 'audio' });

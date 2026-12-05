@@ -50,13 +50,17 @@ export const Subtitulos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   );
 
   const textoBloque = b ? (st.mayusculas ? b.texto.toUpperCase() : b.texto) : "";
-  const size = b ? Math.min(base, fitText(textoBloque, ancho * (st.estilo === "palabra_grande" ? 1 : 0.96), base * 2.6 * 0.92, { max: base, min: base * 0.55, lineHeight: 1.0, charW: st.estilo === "palabra_grande" ? 0.58 : 0.52 })) : base;
+  const gancho = b && b === bloques[0] ? st.escalaGancho : 1;
+  const size = b ? gancho * Math.min(base, fitText(textoBloque, ancho * (st.estilo === "palabra_grande" ? 1 : 0.96), base * 2.6 * 0.92, { max: base, min: base * 0.55, lineHeight: 1.0, charW: st.estilo === "palabra_grande" ? 0.58 : 0.52 })) : base;
 
   const entra = b ? prog(t, b.inicio - 0.03, 0.3) : 0;
   const sale = b ? 1 - prog(t, b.fin - 0.12, 0.12) : 0;
   const contorno: React.CSSProperties = st.contorno ? { WebkitTextStroke: `${(size * 0.07).toFixed(1)}px ${bestInk(ink, ["#000000", "#ffffff"], 7)}`, paintOrder: "stroke fill" } : {};
   const fam = th.fonts.subtitulos;
   const palabraBase: React.CSSProperties = { display: "inline-block", marginRight: size * 0.22, fontFamily: fam, fontWeight: 500, fontSize: size, lineHeight: 0.95, letterSpacing: "-0.04em", ...contorno };
+  const norma = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  const claves = new Set(st.claves.map(norma));
+  const pesoDe = (w: string) => (st.pesoClave && claves.has(norma(w)) ? { fontWeight: st.pesoClave } : {});
   const tx = (w: string) => (st.mayusculas ? w.toUpperCase() : w);
 
   let cuerpo: React.ReactNode = null;
@@ -68,7 +72,7 @@ export const Subtitulos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
         const dicha = i < act;
         const esCaja = st.estilo === "palabra_activa_caja";
         return (
-          <span key={i} style={{ ...palabraBase, padding: "0.08em 0.18em 0.16em", background: esCaja && activa ? caja : "transparent", color: activa ? (esCaja ? cajaInk : resalte) : ink, opacity: activa || dicha ? 1 : 0.42 }}>
+          <span key={i} style={{ ...palabraBase, ...pesoDe(w.palabra), padding: "0.08em 0.18em 0.16em", background: esCaja && activa ? caja : "transparent", color: activa ? (esCaja ? cajaInk : resalte) : ink, opacity: activa || dicha ? 1 : 0.42 }}>
             {tx(w.palabra)}
           </span>
         );

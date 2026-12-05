@@ -147,6 +147,7 @@ function designPaths(design: Design): string[] {
     ...[logo.srcClaro, logo.srcOscuro, logo.iconoClaro, logo.iconoOscuro].filter((v) => v !== undefined),
     ...(audio.musica ? [audio.musica.src] : []),
     ...audio.efectos.map((e) => e.src),
+    ...audio.recursosExtra.map((e) => e.src),
   ];
 }
 

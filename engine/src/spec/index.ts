@@ -1,5 +1,6 @@
 export * from "./urls";
 export * from "./componentes";
+export * from "./maquetas";
 export * from "./schema";
 export * from "./validate";
 export * from "./tiempos";

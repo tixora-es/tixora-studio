@@ -1,6 +1,10 @@
 import React from "react";
 import { AbsoluteFill, Freeze, Sequence, useCurrentFrame, useVideoConfig } from "remotion";
 import { FinalBloque, InicioBloque } from "./components/flujo";
+import { Adornos, franjaDe } from "./kit/adornos";
+import { Ambiente } from "./kit/ambiente";
+import { CicloProvider, useSalida } from "./kit/ciclo";
+import { ambienteDe } from "./kit/estilo";
 import { REGISTRO } from "./components/registry";
 import { AudioLayer } from "./kit/audio";
 import { Camara, DesenfoqueMovimiento, Particulas, SimboloGiratorio, camaraDe } from "./kit/efectos";
@@ -10,7 +14,7 @@ import { SerieLayer } from "./kit/serie";
 import { Subtitulos } from "./kit/subtitulos";
 import { AreaOverride, SceneProvider, ThemeProvider, sceneValue, useTheme } from "./kit/theme";
 import { Direccion, EasingTransicion, EstiloTransicion, TipoTransicion, estiloEntrada, estiloSalida } from "./kit/transiciones";
-import { Escena, VideoSpec, duracionDeEscenas, fronteras, parsePropsDe, parseSpecOrThrow, tipoTransicionEfectivo, areaContenido } from "./spec";
+import { Escena, VideoSpec, duracionDeEscenas, fronteras, parsePropsDe, parseSpecOrThrow, tipoTransicionEfectivo, areaContenido, MAQUETAS } from "./spec";
 
 const OtrosEfectos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   const { tema, transparente, canvas } = useTheme();
@@ -43,7 +47,7 @@ interface TrInfo {
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Contenido de una escena (sin Sequence): fondo, medios, componente y transiciones de entrada/salida. */
-const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; sale: TrInfo | null }> = ({ escena, durF, entra, sale }) => {
+const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra: TrInfo | null; sale: TrInfo | null; fija: boolean }> = ({ spec, escena, durF, entra, sale, fija }) => {
   const th = useTheme();
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
@@ -54,6 +58,19 @@ const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; 
   const sv = sceneValue(escena, th.tema, th.transparente, durF / fps, plan.sobreFoto);
   const C = def.component;
   const { w, h } = th.canvas;
+  const salida = useSalida(escena.desdeS);
+  const noche = (parsed.props as { noche?: unknown }).noche === true;
+  const ambiente = noche ? "noche" : ambienteDe(th.tema);
+  // El fondo animado solo sustituye al fondo base: una escena con color propio lo conserva.
+  const animado = !th.transparente && sv.bg !== null && ambiente !== "ninguno" && (noche || escena.fondo === "fondo");
+  // Los remates reservan su franja: el contenido termina antes.
+  let area = areaContenido(plan.textoArea ?? th.canvas.area, th.subtitulosTop, parsed.props.esEjemplo ? th.ts(24) : 0);
+  if (escena.adornos && (escena.adornos.boton || escena.adornos.pista)) {
+    const franja = franjaDe(spec, h - th.canvas.safe.bottom - 40 * th.canvas.u, th.canvas.u);
+    area = { ...area, h: Math.min(area.h, franja.y - 20 * th.canvas.u - area.y) };
+  }
+  // Las maquetas desvanecen sus propias partes; el resto de componentes se va entero antes de repetir el bucle.
+  const maqueta = MAQUETAS.some((m) => m.id === escena.componente);
 
   let inE: EstiloTransicion = { wrap: {} };
   let outE: EstiloTransicion = { wrap: {} };
@@ -69,10 +86,13 @@ const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; 
   const contenido = (
     <>
       <MediosBajo plan={plan} />
-      <AreaOverride area={areaContenido(plan.textoArea ?? th.canvas.area, th.subtitulosTop, parsed.props.esEjemplo ? th.ts(24) : 0)}>
-        <C {...parsed.props} />
+      <AreaOverride area={area}>
+        <div style={{ ...abs, opacity: maqueta ? 1 : salida }}>
+          <C {...parsed.props} />
+        </div>
       </AreaOverride>
       <MediosSobre plan={plan} />
+      {escena.adornos && <Adornos spec={spec} adornos={escena.adornos} durS={durF / fps} desdeS={escena.desdeS} fija={fija} />}
     </>
   );
   return (
@@ -82,7 +102,13 @@ const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; 
           <Camara
             modo={camaraDe(th.tema.otrosEfectos)}
             durF={durF}
-            fondo={sv.bg ? <div style={{ ...abs, background: sv.bg, ...inE.bg, ...outE.bg }} /> : null}
+            fondo={
+              sv.bg ? (
+                <div style={{ ...abs, background: sv.bg, ...inE.bg, ...outE.bg }}>
+                  {animado && <Ambiente tipo={ambiente as "luces" | "cielo" | "noche"} desdeS={escena.desdeS} periodoS={spec.bucle?.periodoS ?? 10} />}
+                </div>
+              ) : null
+            }
             contenido={contenido}
             contenidoStyle={{ ...inE.content, ...outE.content }}
           />
@@ -92,9 +118,9 @@ const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; 
   );
 };
 
-const SceneShell: React.FC<{ escena: Escena; fromF: number; durF: number; entra: TrInfo | null; sale: TrInfo | null }> = ({ escena, fromF, durF, entra, sale }) => (
+const SceneShell: React.FC<{ spec: VideoSpec; escena: Escena; fromF: number; durF: number; entra: TrInfo | null; sale: TrInfo | null }> = ({ spec, escena, fromF, durF, entra, sale }) => (
   <Sequence from={fromF} durationInFrames={durF} name={`${escena.id} · ${escena.componente}`}>
-    <SceneBody escena={escena} durF={durF} entra={entra} sale={sale} />
+    <SceneBody spec={spec} escena={escena} durF={durF} entra={entra} sale={sale} fija={false} />
   </Sequence>
 );
 
@@ -130,10 +156,20 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
   const todo = (
     <>
       <DesenfoqueMovimiento on={spec.tema.otrosEfectos.includes("desenfoque_movimiento")}>
-      {escenas.map((e, i) => {
-        const fromF = Math.round(e.desdeS * fps);
-        const endF = Math.round(e.hastaS * fps);
-        return <SceneShell key={e.id} escena={e} fromF={fromF} durF={Math.max(1, endF - fromF)} entra={info(i)} sale={info(i + 1)} />;
+      {/* En bucle, cada vuelta repite exactamente los mismos fotogramas. */}
+      {Array.from({ length: spec.bucle?.repeticiones ?? 1 }, (_, vuelta) => {
+        const todas = escenas.map((e, i) => {
+          const fromF = Math.round(e.desdeS * fps);
+          const endF = Math.round(e.hastaS * fps);
+          return <SceneShell key={e.id} spec={spec} escena={e} fromF={fromF} durF={Math.max(1, endF - fromF)} entra={info(i)} sale={info(i + 1)} />;
+        });
+        if (!spec.bucle) return <React.Fragment key={vuelta}>{todas}</React.Fragment>;
+        const periodF = Math.round(spec.bucle.periodoS * fps);
+        return (
+          <Sequence key={vuelta} from={vuelta * periodF} durationInFrames={periodF} name={`bucle ${vuelta + 1}`}>
+            <CicloProvider value={{ periodoS: spec.bucle.periodoS }}>{todas}</CicloProvider>
+          </Sequence>
+        );
       })}
       {bloque && (
         <Sequence from={finF} durationInFrames={Math.max(1, animF + holdF)} name={`final · ${f.tipo}`}>
@@ -143,7 +179,7 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
       {!bloque && holdF > 0 && (
         <Sequence from={finF} durationInFrames={holdF} name="final · último fotograma fijo">
           <Freeze frame={ultimaDurF - 1}>
-            <SceneBody escena={ultima} durF={ultimaDurF} entra={null} sale={null} />
+            <SceneBody spec={spec} escena={ultima} durF={ultimaDurF} entra={null} sale={null} fija />
           </Freeze>
         </Sequence>
       )}
@@ -154,6 +190,9 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
       )}
       </DesenfoqueMovimiento>
       <OtrosEfectos spec={spec} />
+      {spec.tema.otrosEfectos.includes("banda_lectura") && !spec.transparente && (
+        <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(0,0,0,0) 52%, rgba(0,0,0,0.6) 74%, rgba(0,0,0,0.25) 100%)", pointerEvents: "none" }} />
+      )}
       <Subtitulos spec={spec} />
       <LogoLayer spec={spec} />
       <SerieLayer spec={spec} />

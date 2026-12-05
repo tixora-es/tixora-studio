@@ -79,6 +79,8 @@ export const FormasSchema = z.object({
   marcoDispositivo: z.enum(["movil", "navegador", "tablet", "ninguno"]).default("movil"),
   /** Forma de las etiquetas (chips): fondo sólido, solo contorno, píldora, cuadrado o sin fondo. */
   chip: z.enum(["solido", "contorno", "pildora", "cuadrado", "sin_fondo"]).default("solido"),
+  /** Color de la sombra dura (`sombra: bloque`) de las tarjetas. */
+  sombraColor: HexColor.optional(),
 });
 
 export const ESTILOS_GRAFICO = ["editorial", "solido", "contorno", "degradado"] as const;
@@ -103,10 +105,31 @@ export const EFECTOS_TEXTO = [
   "degradado",
   "fondo_texto",
   "fondo_cristal",
+  "cursiva_clave",
 ] as const;
-export const OTROS_EFECTOS = ["zoom_lento", "paneo", "grano", "vineta", "particulas", "parallax", "simbolo_giratorio", "desenfoque_movimiento"] as const;
+export const OTROS_EFECTOS = ["zoom_lento", "paneo", "grano", "vineta", "particulas", "parallax", "simbolo_giratorio", "desenfoque_movimiento", "banda_lectura"] as const;
+
+/** Ajustes de un rol tipográfico. Sin valor, el motor usa los del componente. */
+export const RolTipograficoSchema = z.object({
+  peso: z.number().int().min(100).max(900).optional(),
+  /** Interletraje en em. */
+  tracking: z.number().min(-0.1).max(0.3).optional(),
+  interlineado: z.number().min(0.8).max(2).optional(),
+  /** Tamaño máximo en px de diseño (lado corto 1080). Solo titulares. */
+  tamanoPx: z.number().min(16).max(320).optional(),
+});
+const Bezier = z.tuple([z.number().min(0).max(1), z.number().min(-1).max(2), z.number().min(0).max(1), z.number().min(-1).max(2)]);
+export const CURVAS = ["editorial", "power2", "power3", "expo", "lineal"] as const;
+export const AMBIENTES = ["auto", "ninguno", "luces", "cielo", "noche"] as const;
 
 export const TemaSchema = z.object({
+  tipografia: z.object({ titulos: RolTipograficoSchema.optional(), subtitulos: RolTipograficoSchema.optional(), texto: RolTipograficoSchema.optional(), etiqueta: RolTipograficoSchema.optional() }).prefault({}),
+  /** Curva de las entradas: nombre o los cuatro puntos de un cubic-bezier. */
+  curva: z.union([z.enum(CURVAS), Bezier]).default("editorial"),
+  /** Relleno exacto del degradado de texto y cajas. */
+  degradado: z.object({ angulo: z.number().min(0).max(360).default(100), paradas: z.array(z.object({ color: HexColor, en: z.number().min(0).max(100) })).min(2).max(6) }).optional(),
+  /** Fondo animado de las escenas claras. `auto` lo decide según el estilo. */
+  ambiente: z.enum(AMBIENTES).default("auto"),
   colores: ColoresSchema.prefault({}),
   tipografias: TipografiasSchema.prefault({}),
   fuentes: z.array(FuenteSchema).max(24).default([]),
@@ -132,6 +155,7 @@ const Palabra = z.object({ palabra: z.string().max(80), inicio: z.number().min(0
 /** Punto de la envolvente de volumen de la música (ducking ya calculado por el backend). `t` en segundos de la línea de tiempo. */
 export const PuntoVolumenSchema = z.object({ t: z.number().min(0).max(MAX_DURACION_S + 30), vol: z.number().min(0).max(1) });
 /** Audio que reproduce el render: voz, música (con fundidos y envolvente de volumen opcional) y efectos. Con `transparente: true` no se reproduce nada. */
+export const TIPOS_EFECTO = ["whoosh", "clic", "pop", "ding", "error", "tick"] as const;
 export const AudioSchema = z.object({
   voz: z.object({ src: LocalUrl, palabras: z.array(Palabra).max(4000).default([]), volumen: z.number().min(0).max(1).default(1) }).nullable().default(null),
   musica: z
@@ -143,6 +167,8 @@ export const AudioSchema = z.object({
       fundidos: z.boolean().default(true),
       fundidoEntradaS: z.number().min(0).max(10).default(1),
       fundidoSalidaS: z.number().min(0).max(10).default(2),
+      /** Volumen exacto mientras habla la voz y en los huecos (sustituye al ducking por defecto). */
+      niveles: z.object({ hablando: z.number().min(0).max(1), huecos: z.number().min(0).max(1) }).optional(),
       /** Envolvente opcional `[{t, vol}]` (interpolación lineal, `t` creciente). Si existe sustituye al volumen fijo: es el ducking ya calculado. */
       envolvente: z
         .array(PuntoVolumenSchema)
@@ -153,7 +179,7 @@ export const AudioSchema = z.object({
     .nullable()
     .default(null),
   efectos: z
-    .array(z.object({ tipo: z.enum(["whoosh", "clic", "pop"]), src: LocalUrl, enS: z.number().min(0).max(MAX_DURACION_S + 12), volumen: z.number().min(0).max(1).default(0.6) }))
+    .array(z.object({ tipo: z.enum(TIPOS_EFECTO), src: LocalUrl, enS: z.number().min(0).max(MAX_DURACION_S + 12), volumen: z.number().min(0).max(1).default(0.6) }))
     .max(64)
     .default([]),
 });
@@ -171,6 +197,13 @@ export const SubtitulosSchema = z.object({
   sombra: z.boolean().default(false),
   contorno: z.boolean().default(false),
   barraProgreso: z.boolean().default(false),
+  /** Posición y tamaño exactos en px de diseño. */
+  yPx: z.number().min(0).max(1900).optional(),
+  tamanoPx: z.number().min(24).max(200).optional(),
+  /** Palabras clave: se pintan con `pesoClave`. El primer bloque puede ir más grande (`escalaGancho`). */
+  claves: z.array(z.string().max(40)).max(40).default([]),
+  pesoClave: z.number().int().min(100).max(900).optional(),
+  escalaGancho: z.number().min(1).max(1.6).default(1),
   mayusculas: z.boolean().default(false),
   /** Texto de los números en los subtítulos: `normal` (enteros 0–999 con letra: «veinte») o `cifras` («20»). Solo cambia lo que se muestra, no la voz. */
   dictadoNumeros: z.enum(DICTADOS_NUMEROS).default("normal"),
@@ -181,7 +214,7 @@ export const SubtitulosSchema = z.object({
 export const MODOS_LOGO = ["todas", "inicio_final", "ia", "nunca"] as const;
 export const LogoSchema = z.object({
   modo: z.enum(MODOS_LOGO).default("nunca"),
-  posicion: z.enum(["arriba_derecha", "arriba_izquierda", "abajo_izquierda", "abajo_derecha", "centro"]).default("arriba_derecha"),
+  posicion: z.enum(["arriba_derecha", "arriba_izquierda", "abajo_izquierda", "abajo_derecha", "arriba_centro", "abajo_centro", "centro"]).default("arriba_derecha"),
   variante: z.enum(["simbolo", "lockup", "ambos"]).default("ambos"),
   tamano: z.enum(["S", "M", "L"]).default("M"),
   opacidad: z.number().min(0).max(1).default(1),
@@ -193,6 +226,8 @@ export const LogoSchema = z.object({
   /** Símbolo/icono (kit de marca `icono`), mismas reglas claro/oscuro. */
   iconoClaro: LocalUrl.optional().describe("Símbolo para fondos claros"),
   iconoOscuro: LocalUrl.optional().describe("Símbolo para fondos oscuros"),
+  /** Sobre fondos oscuros el logo se pinta en blanco. */
+  monocromoEnOscuro: z.boolean().default(false),
   /** Nombre de marca para el logotipo de respaldo (si no hay imágenes). */
   nombre: z.string().max(40).optional(),
   /** Marca de agua global (visible aunque `modo` sea `nunca`): texto o el logo en pequeño. */
@@ -339,6 +374,8 @@ export const EscenaSchema = z.object({
   /** Con `logo.modo = "ia"`: el planner decide si el logo se ve en esta escena. */
   logo: z.boolean().optional(),
   bloqueada: z.boolean().optional(),
+  /** Remates sobre la escena: pista con flecha o botón con cursor en la franja libre, y pegatina inclinada. */
+  adornos: z.object({ pista: z.string().max(40).optional(), boton: z.string().max(40).optional(), pegatina: z.string().max(24).optional() }).optional(),
 });
 
 // ---------------------------------------------------------------- VideoSpec
@@ -352,6 +389,11 @@ export const SerieSchema = z.object({
   numeracion: z.boolean().default(false),
   /** Puntos de progreso y «DESLIZA →» (carruseles). */
   desliza: z.boolean().default(false),
+  /** Pestaña con chevron que asoma por el borde derecho (se omite en la última). */
+  pestana: z.boolean().default(false),
+  puntos: z.enum(["redondos", "cuadrados"]).default("redondos"),
+  /** Rótulo arriba a la izquierda. */
+  etiqueta: z.string().max(40).optional(),
   margenX: z.number().min(0).max(400),
   topY: z.number().min(0).max(1920),
   bottomY: z.number().min(0).max(1920),
@@ -371,6 +413,10 @@ const VideoSpecBase = z.object({
   inicio: InicioSchema.prefault({}),
   final: FinalSchema.prefault({}),
   serie: SerieSchema.optional(),
+  /** Bucle sin corte: las escenas ocupan un periodo que se repite tal cual. */
+  bucle: z.object({ periodoS: z.number().min(2).max(30), repeticiones: z.number().int().min(1).max(12) }).optional(),
+  /** Franja reservada para pistas y botones (px de diseño). */
+  franjaLibre: z.object({ desde: z.number().min(0).max(1920), hasta: z.number().min(0).max(1920) }).optional(),
   escenas: z.array(EscenaSchema).min(1).max(40),
 });
 
@@ -411,7 +457,13 @@ export const VideoSpecSchema = VideoSpecBase.superRefine((spec, ctx) => {
   // Duración total = fin de escenas + final (cierre animado + final estático).
   const extra = duracionExtraFinalS(spec.final);
   if (d.finS + extra > MAX_DURACION_S + EPS) add(["final"], `escenas (${d.finS.toFixed(2)} s) + final (${extra.toFixed(2)} s) = ${(d.finS + extra).toFixed(2)} s y el máximo es ${MAX_DURACION_S} s`);
-  const esperado = Math.round((d.finS + extra) * fps);
+  const bucle = spec.bucle;
+  if (bucle) {
+    if (extra > 0) add(["final"], "un bucle no admite final");
+    if (Math.abs(d.finS - bucle.periodoS) > 0.05) add(["bucle", "periodoS"], `las escenas (${d.finS.toFixed(2)} s) deben ocupar justo un periodo`);
+    if (bucle.periodoS * bucle.repeticiones > MAX_DURACION_S + EPS) add(["bucle"], `el bucle supera ${MAX_DURACION_S} s`);
+  }
+  const esperado = Math.round((bucle ? bucle.periodoS * bucle.repeticiones : d.finS + extra) * fps);
   if (Math.abs(duracionFrames - esperado) > 1)
     add(["formato", "duracionFrames"], `duracionFrames (${duracionFrames}) no coincide con el fin de la última escena${extra > 0 ? " + final" : ""} (${esperado} frames a ${fps} fps)`);
   if (spec.inicio.tipo !== "ninguno" && spec.inicio.duracionS > d.finS + EPS) add(["inicio", "duracionS"], `el inicio (${spec.inicio.duracionS} s) dura más que las escenas (${d.finS.toFixed(2)} s)`);

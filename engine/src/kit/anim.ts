@@ -12,9 +12,22 @@ export const useT = () => {
   return f / fps;
 };
 
-/** Progreso 0..1 con la easing editorial. */
+const CURVAS = {
+  editorial: easeEditorial,
+  power2: Easing.out(Easing.quad),
+  power3: Easing.out(Easing.cubic),
+  expo: Easing.out(Easing.exp),
+  lineal: Easing.linear,
+};
+let curva: (x: number) => number = easeEditorial;
+/** La curva del tema. La fija el ThemeProvider antes de pintar nada; es la misma para todo el vídeo. */
+export const fijarCurva = (c: keyof typeof CURVAS | readonly [number, number, number, number]) => {
+  curva = typeof c === "string" ? CURVAS[c] : Easing.bezier(...c);
+};
+
+/** Progreso 0..1 con la curva del tema (editorial por defecto). */
 export const prog = (t: number, start: number, dur = 0.7) =>
-  interpolate(t, [start, start + Math.max(dur, 1e-6)], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: easeEditorial });
+  interpolate(t, [start, start + Math.max(dur, 1e-6)], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: curva });
 
 export const lerpP = (t: number, start: number, dur: number, a: number, b: number) => a + (b - a) * prog(t, start, dur);
 

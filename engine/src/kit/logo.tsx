@@ -15,12 +15,12 @@ const Anillo: React.FC<{ size: number; color: string; giro?: number }> = ({ size
 );
 
 /** Una imagen con sus dos versiones (claro/oscuro) fundidas según `dark` (0–1). Si falta una, se deriva en monocromo de la otra. */
-const ImagenDual: React.FC<{ claro?: string; oscuro?: string; h: number; dark: number }> = ({ claro, oscuro, h, dark }) => {
+const ImagenDual: React.FC<{ claro?: string; oscuro?: string; h: number; dark: number; blanco?: boolean }> = ({ claro, oscuro, h, dark, blanco }) => {
   const sClaro = claro ?? oscuro;
   const sOscuro = oscuro ?? claro;
   if (!sClaro || !sOscuro) return null;
   const fClaro = claro ? undefined : "brightness(0)";
-  const fOscuro = oscuro ? undefined : "brightness(0) invert(1)";
+  const fOscuro = oscuro && !blanco ? undefined : "brightness(0) invert(1)";
   const st: React.CSSProperties = { height: h, width: "auto", display: "block" };
   const solo = dark <= 0.02 ? "claro" : dark >= 0.98 ? "oscuro" : null;
   return (
@@ -39,8 +39,8 @@ export const MarcaLogo: React.FC<{ logo: LogoCfg; h: number; dark: number; varia
   const hasIcon = Boolean(logo.iconoClaro || logo.iconoOscuro);
   const hasLock = Boolean(logo.srcClaro || logo.srcOscuro);
   const color = mix(th.tema.colores.texto, "#ffffff", dark);
-  const icono = hasIcon ? <ImagenDual key="i" claro={logo.iconoClaro} oscuro={logo.iconoOscuro} h={h * 1.12} dark={dark} /> : <Anillo key="r" size={h * 1.12} color={color} giro={giro} />;
-  const lock = <ImagenDual key="l" claro={logo.srcClaro} oscuro={logo.srcOscuro} h={h} dark={dark} />;
+  const icono = hasIcon ? <ImagenDual key="i" claro={logo.iconoClaro} oscuro={logo.iconoOscuro} h={h * 1.12} dark={dark} blanco={logo.monocromoEnOscuro} /> : <Anillo key="r" size={h * 1.12} color={color} giro={giro} />;
+  const lock = <ImagenDual key="l" claro={logo.srcClaro} oscuro={logo.srcOscuro} h={h} dark={dark} blanco={logo.monocromoEnOscuro} />;
   const nombre = (
     <span key="n" style={{ fontFamily: th.fonts.titulos, fontWeight: 400, fontSize: h * 0.95, lineHeight: 1, letterSpacing: "-0.04em", color, whiteSpace: "nowrap" }}>
       {logo.nombre ?? ""}
@@ -69,6 +69,7 @@ export const LogoLayer: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   const h = Math.min(Math.min(c.w, c.h) * ALTURA[lg.tamano], a.h * 0.2);
   const pos = lg.posicion;
   const anclaX: React.CSSProperties = pos.endsWith("derecha") ? { right: c.w - (a.x + a.w) } : pos.endsWith("izquierda") ? { left: a.x } : { left: 0, right: 0, justifyContent: "center" };
+  // Centrado arriba o abajo, o centrado del todo.
   const anclaY: React.CSSProperties = pos.startsWith("arriba") ? { top: a.y } : pos.startsWith("abajo") ? { bottom: c.h - (a.y + a.h) } : { top: 0, bottom: 0, alignItems: "center" };
 
   // marca de agua global (texto o logo pequeño): esquina inferior opuesta, siempre dentro del área segura

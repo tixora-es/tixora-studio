@@ -1,7 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { continueRender, delayRender, useVideoConfig } from "remotion";
 import { bandaSubtitulos, colorFondoEscena, type Escena, type Fuente, type Medio, type Tema, type VideoSpec, type ZonasSeguras } from "../spec";
+import { fijarCurva } from "./anim";
 import { bestInk, mix, withAlpha } from "./color";
+import { pesoTitulos } from "./estilo";
 
 // ------------------------------------------------------------------ lienzo y zonas seguras
 export interface Canvas {
@@ -48,6 +50,12 @@ export interface ThemeValue {
   accentDeep: string;
   /** Tamaño de texto con la escala del tema aplicada. */
   ts: (px: number) => number;
+  /** Tamaño máximo de un titular: el del diseño o `px`. */
+  titulo: (px: number) => number;
+  /** Peso de titulares que impone el diseño; sin él, el de cada componente. */
+  pesoTitulos: number | undefined;
+  /** Alto que ocupa un logo de esquina superior dentro del área de contenido (0 si no lo hay). */
+  bandaLogo: number;
   /** `y` donde empiezan los subtítulos cuando van abajo; null si no hay nada que esquivar. */
   subtitulosTop: number | null;
   /** El logo ocupa la esquina inferior izquierda: el rótulo «Datos de ejemplo» va a la derecha. */
@@ -95,6 +103,7 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
   useDynamicFonts(spec.tema.fuentes);
   const value = useMemo<ThemeValue>(() => {
     const t = spec.tema;
+    fijarCurva(t.curva);
     const canvas = makeCanvas(width, height, spec.zonasSeguras);
     const u = canvas.u;
     const sombra = t.formas.sombra;
@@ -118,6 +127,9 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
         : "none",
       accentDeep: mix(t.colores.acento, "#000000", 0.22),
       ts: (px: number) => px * t.escalaTexto * u,
+      titulo: (px: number) => (t.tipografia.titulos?.tamanoPx ?? px) * t.escalaTexto * u,
+      pesoTitulos: pesoTitulos(t),
+      bandaLogo: spec.logo.modo !== "nunca" && spec.logo.posicion.startsWith("arriba") ? Math.min(width, height) * { S: 0.04, M: 0.058, L: 0.085 }[spec.logo.tamano] * 1.12 + 36 * u : 0,
       subtitulosTop: banda?.abajo ? banda.top : null,
       logoAbajoIzquierda: spec.logo.modo !== "nunca" && spec.logo.posicion === "abajo_izquierda",
     };

@@ -11,6 +11,8 @@ export const AudioLayer: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   if (spec.transparente) return null;
   const { voz, musica, efectos } = spec.audio;
   const totalS = durationInFrames / fps;
+  // En bucle, los fundidos se repiten en cada vuelta.
+  const instante = (t: number): [number, number] => (spec.bucle ? [t % spec.bucle.periodoS, spec.bucle.periodoS] : [t, totalS]);
   return (
     <>
       {voz && <Audio src={voz.src} volume={voz.volumen} />}
@@ -18,7 +20,7 @@ export const AudioLayer: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
         <Audio
           src={musica.src}
           loop
-          volume={(f) => volumenMusicaEn({ volumen: musica.volumen, fundidos: musica.fundidos, fundidoEntradaS: musica.fundidoEntradaS, fundidoSalidaS: musica.fundidoSalidaS, envolvente: musica.envolvente }, f / fps, totalS)}
+          volume={(f) => volumenMusicaEn({ volumen: musica.volumen, fundidos: musica.fundidos, fundidoEntradaS: musica.fundidoEntradaS, fundidoSalidaS: musica.fundidoSalidaS, envolvente: musica.envolvente }, ...instante(f / fps))}
         />
       )}
       {efectos.map((e, i) => {

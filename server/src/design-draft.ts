@@ -31,7 +31,7 @@ const asset = () => z.string().max(300).refine((v) => !relativePathError(v), 'ru
 export const RADIOS = ['cuadrado', 'suave', 'redondeado', 'pildora'] as const;
 export const BOTONES = ['solido', 'contorno', 'flecha', 'texto'] as const;
 export const TRANSICIONES = ['ninguna', ...TIPOS_TRANSICION] as const;
-export const POSICIONES_LOGO = ['arriba_derecha', 'arriba_izquierda', 'abajo_izquierda', 'abajo_derecha', 'centro'] as const;
+export const POSICIONES_LOGO = ['arriba_derecha', 'arriba_izquierda', 'abajo_izquierda', 'abajo_derecha', 'arriba_centro', 'abajo_centro', 'centro'] as const;
 
 export const DraftSchema = z.strictObject({
   nombre: z.string().trim().min(1, 'Pon un nombre.').max(100).regex(NO_CONTROL, 'el nombre no puede tener caracteres de control'),

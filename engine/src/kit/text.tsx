@@ -2,6 +2,7 @@ import React from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
 import { esFondoOscuro, type AnimacionTexto, type Tema } from "../spec";
 import { bouncy, prog, scrambleText } from "./anim";
+import { degradadoCss, esSuave, usaOla } from "./estilo";
 import { bestInk, mix, withAlpha } from "./color";
 import { useScene, useTheme } from "./theme";
 
@@ -55,6 +56,7 @@ export const useAnim = (index = 0, override?: AnimacionTexto): AnimacionTexto =>
   const { tema } = useTheme();
   if (override) return override;
   if (tema.animacionTexto.includes("sin_animacion")) return "sin_animacion";
+  if (index === 0 && usaOla(tema)) return "ola";
   return tema.animacionTexto[index % Math.max(1, tema.animacionTexto.length)] ?? "reveal";
 };
 
@@ -68,6 +70,14 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
   const ink = color ?? sc.ink;
   const mode = anim ?? "reveal";
   const useFx = efectos ?? role === "titulos";
+  // El diseño manda sobre los valores del componente.
+  const rol = tema.tipografia[role];
+  const peso = role === "titulos" ? (th.pesoTitulos ?? weight) : (rol?.peso ?? weight);
+  const interlineado = rol?.interlineado ?? lineHeight;
+  const interletraje = rol?.tracking === undefined ? tracking : `${rol.tracking}em`;
+  // Con degradado y caja a la vez, el degradado va en la caja y el resto del titular queda liso.
+  const cajaDegradada = useFx && hasEffect(tema, "degradado") && hasEffect(tema, "caja_resalte");
+  const ola = mode === "ola";
   const D = (x: number) => x * motion.dur;
   const K = motion.k;
 
@@ -79,11 +89,11 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
 
   // Estilo de la palabra destacada según efectos del tema.
   const boxBg = sc.bg && sc.bg.toLowerCase() === tema.colores.acento2.toLowerCase() ? tema.colores.acento : tema.colores.acento2;
-  const boxFg = bestInk(boxBg, [tema.colores.texto, "#111111", "#ffffff"]);
+  const boxFg = cajaDegradada ? "#ffffff" : bestInk(boxBg, [tema.colores.texto, "#111111", "#ffffff"]);
   const hlMode = hasEffect(tema, "caja_resalte") ? "caja" : hasEffect(tema, "subrayado") ? "subrayado" : hasEffect(tema, "tachado") ? "tachado" : "color";
 
   const gradA = ink, gradB = sc.accent;
-  const colorAt = (frac: number) => (useFx && hasEffect(tema, "degradado") ? mix(gradA, gradB, frac) : ink);
+  const colorAt = (frac: number) => (useFx && hasEffect(tema, "degradado") && !cajaDegradada ? mix(gradA, gradB, frac) : ink);
 
   const fx = useFx ? textEffectStyle(tema, size, sc.accent, ink) : {};
   const fondoTxt = useFx && (hasEffect(tema, "fondo_texto") || hasEffect(tema, "fondo_cristal"));
@@ -114,6 +124,11 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
   const blockHidden = (mode === "reveal" || mode === "desenfoque" || mode === "deslizar") && t < start;
 
   let ci = 0; // índice global de carácter
+  // Ola: cada letra salta una vez, 0,028 s después de la anterior.
+  const salto = (g: number) => {
+    const x = (t - 0.05 - g * 0.028) / 0.5;
+    return x > 0 && x < 1 ? -Math.sin(Math.PI * x) * 0.16 * size : 0;
+  };
   const renderWord = (item: { w: string; li: number; wi: number }, i: number) => {
     const hl = hlSet.has(norm(item.w));
     const frac = total > 1 ? i / (total - 1) : 0;
@@ -143,7 +158,11 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
     const hlFg = hlMode === "caja" ? boxFg : hlMode === "color" ? sc.accent : undefined;
     const textColor = hl && hlFg ? hlFg : wordColor;
 
-    if (CHAR_MODES.includes(mode)) {
+    if (ola) {
+      inner = letters.map((ch, k) => (
+        <span key={k} style={{ display: "inline-block", transform: `translateY(${salto(baseCi + k)}px)`, color: textColor }}>{ch}</span>
+      ));
+    } else if (CHAR_MODES.includes(mode)) {
       const typing = mode === "maquina_escribir";
       const per = typing ? dur / Math.max(1, charsAll) : D(0.035);
       const shown = typing ? Math.floor(Math.max(0, t - start) / per) : 0;
@@ -175,9 +194,9 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
     let deco: React.ReactNode = null;
     if (hl) {
       const dStart = mode === "palabra_a_palabra" || mode === "escala_muelle" || mode === "rebote" ? wStart + 0.1 : start + D(0.35);
-      const wipe = prog(t, dStart, D(0.5));
+      const wipe = ola ? 1 : prog(t, dStart, D(0.5));
       if (hlMode === "caja") {
-        deco = <span style={{ position: "absolute", left: "-0.12em", right: "-0.12em", top: "0.02em", bottom: "-0.06em", background: boxBg, transformOrigin: "left", transform: `scaleX(${wipe})`, zIndex: 0, borderRadius: th.radius > 0 ? Math.min(th.radius, size * 0.25) : 0 }} />;
+        deco = <span style={{ position: "absolute", left: cajaDegradada ? "-0.06em" : "-0.12em", right: cajaDegradada ? "-0.06em" : "-0.12em", top: "0.02em", bottom: "-0.06em", background: cajaDegradada ? degradadoCss(tema, mix(tema.colores.acento, "#000000", 0.5), tema.colores.acento2 === tema.colores.acento ? tema.colores.acento : mix(tema.colores.acento, "#ffffff", 0.12)) : boxBg, transformOrigin: "left", transform: `${cajaDegradada && esSuave(tema) ? "rotate(-1.5deg) " : ""}scaleX(${wipe})`, zIndex: 0, borderRadius: th.radius > 0 ? Math.min(th.radius, size * (cajaDegradada ? 0.08 : 0.25)) : 0 }} />;
       } else if (hlMode === "subrayado") {
         deco = <span style={{ position: "absolute", left: 0, right: 0, bottom: "0.0em", height: Math.max(3, size * 0.07), background: sc.accent, transformOrigin: "left", transform: `scaleX(${wipe})`, zIndex: 0 }} />;
       } else if (hlMode === "tachado") {
@@ -185,8 +204,9 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
       }
     }
 
+    const cursiva = hl && hasEffect(tema, "cursiva_clave");
     const wrapped = hl ? (
-      <span style={{ position: "relative", zIndex: 1, display: "inline-block" }}>{inner}</span>
+      <span style={{ position: "relative", zIndex: 1, display: "inline-block", fontStyle: cursiva ? "italic" : undefined }}>{inner}</span>
     ) : inner;
 
     return (
@@ -226,11 +246,12 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
     <div
       style={{
         fontFamily: th.fonts[role],
-        fontWeight: weight,
+        fontWeight: peso,
         fontSize: size,
-        lineHeight: fondoTxt ? lineHeight + 0.2 : lineHeight,
-        letterSpacing: tracking,
+        lineHeight: fondoTxt ? interlineado + 0.2 : interlineado,
+        letterSpacing: interletraje,
         textAlign: align,
+        wordSpacing: cajaDegradada ? "0.08em" : undefined,
         color: ink,
         textTransform: uppercase ? "uppercase" : undefined,
         ...fx,

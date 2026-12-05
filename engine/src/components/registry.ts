@@ -1,6 +1,7 @@
 import type React from "react";
 import { COMPONENTES_META, ComponenteMeta } from "../spec";
 import { CierreCta } from "./cierre";
+import { AntesDespues, Buscador, Calendario, Chat, Checklist, FacturaContabilidad, HojaCalculo, Llamada, Mensajes, RelojArena, WebMontandose } from "./maquetas";
 import { AnilloProgreso, BarrasAntesDespues, CifraGigante, KpiDelta, TablaAnimada } from "./datos";
 import { CapturaMovil, CapturaNavegador, ImagenPantallaCompleta } from "./medios";
 import { CitaTestimonio, ListaNumerada, Titular } from "./texto";
@@ -21,6 +22,17 @@ const IMPLEMENTACIONES: Record<string, React.FC<any>> = {
   kpi_delta: KpiDelta,
   tabla_animada: TablaAnimada,
   cierre_cta: CierreCta,
+  mensajes: Mensajes,
+  chat: Chat,
+  calendario: Calendario,
+  buscador: Buscador,
+  llamada: Llamada,
+  checklist: Checklist,
+  hoja_calculo: HojaCalculo,
+  factura_contabilidad: FacturaContabilidad,
+  web_montandose: WebMontandose,
+  reloj_arena: RelojArena,
+  antes_despues: AntesDespues,
 };
 
 export const REGISTRO: Record<string, ComponenteDef> = Object.fromEntries(

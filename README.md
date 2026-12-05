@@ -21,6 +21,10 @@
 
 <sub>Capturas de este README tomadas con proveedores simulados (el guion es de prueba) y con diseños ficticios. El render es real.</sub>
 
+## Maquetas y estilo
+
+Además de titulares, cifras y listas, el guion puede usar maquetas animadas (mensajes, chat, calendario, buscador, llamada, checklist, hoja de cálculo, factura, web montándose, reloj de arena y antes/después), pistas y botones con cursor, pegatinas, fondos animados e historias en bucle sin corte. Las opciones de estilo de un diseño están en [docs/estilo-diseno.md](docs/estilo-diseno.md).
+
 ## Requisitos
 
 - [Git](https://git-scm.com/downloads)

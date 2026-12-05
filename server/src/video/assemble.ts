@@ -2,6 +2,7 @@
 import {
   duracionTotalS,
   encadenarEscenas,
+  eventosDe,
   FinalSchema,
   instantesWhoosh,
   MAX_DURACION_S,
@@ -62,19 +63,24 @@ function timingFromVoice(plan: Pick<Plan, 'escenas'>, design: Design, words: Wor
 }
 
 /** La música baja a la cuarta parte (-12 dB) mientras habla la voz. */
-export function duckingEnvelope(words: Word[], volume: number): { t: number; vol: number }[] {
+export function duckingEnvelope(
+  words: Word[],
+  volume: number,
+  levels?: { hablando: number; huecos: number },
+): { t: number; vol: number }[] {
   const spans: [number, number][] = [];
   for (const { inicio, fin } of words) {
     const last = spans.at(-1);
     if (last && inicio - last[1] < 0.6) last[1] = Math.max(last[1], fin);
     else spans.push([inicio, fin]);
   }
-  const low = round(volume * 0.25);
+  const high = levels?.huecos ?? volume;
+  const low = levels?.hablando ?? round(volume * 0.25);
   return spans.flatMap(([from, to]) => [
-    { t: round(Math.max(0, from - 0.08)), vol: from <= 0.08 ? low : volume },
+    { t: round(Math.max(0, from - 0.08)), vol: from <= 0.08 ? low : high },
     { t: round(from), vol: low },
     { t: round(to), vol: low },
-    { t: round(to + 0.35), vol: volume },
+    { t: round(to + 0.35), vol: high },
   ]);
 }
 
@@ -116,6 +122,44 @@ export function assembleSpec(input: AssembleInput): VideoSpec {
 
 type SpecInput = Pick<AssembleInput, 'design' | 'voice' | 'music' | 'subtitles' | 'media' | 'asset'>;
 
+const MAX_SOUNDS = 64;
+const SOUND_VOLUME = { pop: 0.25, tick: 0.3, ding: 0.2, error: 0.15 } as const;
+
+/** El fichero del diseño para un sonido: por su tipo o por el nombre del fichero (ding.wav, tick.wav…). */
+function soundFor(design: Design, type: keyof typeof SOUND_VOLUME): { src: string; volumen: number } | null {
+  const named = (src: string) => src.toLowerCase().split('/').at(-1)!.startsWith(`${type}.`);
+  const { efectos, recursosExtra } = design.audio;
+  const effect = efectos.find((e) => named(e.src)) ?? efectos.find((e) => e.tipo === type);
+  if (effect) return { src: effect.src, volumen: effect.volumen };
+  const extra = recursosExtra.find((e) => named(e.src));
+  return extra ? { src: extra.src, volumen: SOUND_VOLUME[type] } : null;
+}
+
+/** Sonidos de las maquetas, en los mismos instantes en que aparecen sus elementos. */
+function mockupSounds(
+  design: Design,
+  scenes: { componente: string; props: Record<string, unknown>; desdeS: number; hastaS: number }[],
+  loop: { periodoS: number; repeticiones: number } | undefined,
+) {
+  return Array.from({ length: loop?.repeticiones ?? 1 }, (_, lap) =>
+    scenes.flatMap((scene) =>
+      eventosDe(scene.componente, scene.props, loop?.periodoS ?? scene.hastaS - scene.desdeS).flatMap((event) => {
+        const sound = soundFor(design, event.tipo);
+        const enS = round(lap * (loop?.periodoS ?? 0) + scene.desdeS + event.enS);
+        return sound ? [{ ...sound, tipo: event.tipo, enS }] : [];
+      }),
+    ),
+  )
+    .flat()
+    .slice(0, MAX_SOUNDS);
+}
+
+/** Palabras que el guion destaca: en los subtítulos van con el peso de las claves del diseño. */
+const keywords = (scenes: Plan['escenas']) =>
+  scenes.flatMap((s) => (Array.isArray(s.props.destacadas) ? (s.props.destacadas as string[]) : []))
+    .flatMap((x) => x.split(/\s+/))
+    .slice(0, 40);
+
 /** Parte común a vídeos y piezas de serie: diseño, medios, sonido y escenas ya cronometradas. */
 function buildSpec(
   input: SpecInput,
@@ -123,7 +167,7 @@ function buildSpec(
   times: Timing[],
   final: object & Pick<ReturnType<typeof closing>, 'tipo' | 'estaticoS' | 'duracionS'>,
   format: Design['formato'],
-  extra: Partial<Pick<VideoSpec, 'zonasSeguras' | 'serie'>> & { stillLogo?: boolean } = {},
+  extra: Partial<Pick<VideoSpec, 'zonasSeguras' | 'serie' | 'bucle' | 'franjaLibre'>> & { still?: boolean; sounds?: boolean } = {},
 ): VideoSpec {
   const { design, voice, asset } = input;
   const escenas = scenes.map((scene, i) => ({
@@ -131,14 +175,17 @@ function buildSpec(
     componente: scene.componente,
     props: scene.props,
     ...times[i]!,
-    fondo: scene.fondo,
+    // El cielo nocturno necesita tinta y logo para fondo oscuro.
+    fondo: scene.props.noche === true ? ('oscuro' as const) : scene.fondo,
+    adornos: scene.adornos,
     medios: scene.medios.map((m) => ({
       src: input.media[m.adjunto]!.src,
       tipo: input.media[m.adjunto]!.type,
       movimiento: m.movimiento,
     })),
   }));
-  const totalS = duracionTotalS({ escenas, final });
+  const loop = extra.bucle;
+  const totalS = loop ? loop.periodoS * loop.repeticiones : duracionTotalS({ escenas, final });
 
   const url = <T extends string | undefined>(relative: T) => (relative === undefined ? undefined : asset(relative));
   const music = input.music ? design.audio.musica : null;
@@ -151,26 +198,43 @@ function buildSpec(
     tema: { ...design.tema, fuentes: design.tema.fuentes.map((f) => ({ ...f, src: asset(f.src) })) },
     zonasSeguras: extra.zonasSeguras ?? design.zonasSeguras,
     serie: extra.serie,
+    bucle: loop,
+    franjaLibre: extra.franjaLibre,
     logo: {
       ...design.logo,
       // En una imagen fija, un logo «solo al principio y al final» quedaría a medias.
-      modo: extra.stillLogo && design.logo.modo === 'inicio_final' ? 'todas' : design.logo.modo,
+      // Un mismo símbolo para claro y oscuro se pinta en blanco sobre fondos oscuros.
+      monocromoEnOscuro:
+        design.logo.monocromoEnOscuro || (design.logo.iconoClaro !== undefined && design.logo.iconoClaro === design.logo.iconoOscuro),
+      modo: extra.still && design.logo.modo === 'inicio_final' ? 'todas' : design.logo.modo,
       srcClaro: url(design.logo.srcClaro),
       srcOscuro: url(design.logo.srcOscuro),
       iconoClaro: url(design.logo.iconoClaro),
       iconoOscuro: url(design.logo.iconoOscuro),
     },
     transicion: design.transicion,
-    subtitulos: { ...design.subtitulos, activos: input.subtitles && voice !== null },
+    subtitulos: {
+      ...design.subtitulos,
+      activos: input.subtitles && voice !== null,
+      claves: design.subtitulos.pesoClave ? keywords(scenes) : [],
+    },
     audio: {
       voz: voice ? { src: voice.src, palabras: voice.words } : null,
       musica: music
-        ? { ...music, src: asset(music.src), envolvente: voice && music.ducking ? duckingEnvelope(voice.words, music.volumen) : undefined }
+        ? {
+            ...music,
+            src: asset(music.src),
+            envolvente: voice && music.ducking ? duckingEnvelope(voice.words, music.volumen, music.niveles) : undefined,
+          }
         : null,
-      efectos:
-        design.transicion.whoosh && whoosh
+      efectos: [
+        ...(design.transicion.whoosh && whoosh
           ? instantesWhoosh(escenas, design.transicion).map((enS) => ({ ...whoosh, src: asset(whoosh.src), enS }))
-          : [],
+          : []),
+        ...(extra.still || extra.sounds === false
+          ? []
+          : mockupSounds(design, escenas, loop).map((e) => ({ ...e, src: asset(e.src) }))),
+      ].slice(0, MAX_SOUNDS),
     },
     final,
     escenas,
@@ -218,7 +282,11 @@ export function assemblePiece(input: PieceInput): VideoSpec {
     top: numeracion ? topY + BAND_SPACE : top,
     bottom: desliza ? bottomEdge + BAND_SPACE : bottom,
   };
+  const mechanisms = info.continuidad?.mecanismos ?? [];
   const serie = {
+    pestana: desliza && mechanisms.some((m) => /pestaña/i.test(m.descripcion)),
+    puntos: design.tema.formas.radio === 'cuadrado' ? ('cuadrados' as const) : ('redondos' as const),
+    etiqueta: mechanisms.some((m) => m.id.startsWith('etiqueta')) ? piece.etiqueta : undefined,
     n,
     total,
     rol: input.role,
@@ -230,11 +298,19 @@ export function assemblePiece(input: PieceInput): VideoSpec {
   };
 
   const voice = image ? null : input.voice;
+  // Bucle del diseño: solo en clips sin voz (una locución no se puede repetir).
+  const period = !image && !voice && info.bucle?.perfecto ? Math.min(30, Math.max(2, info.bucle.periodoS)) : null;
+  const loop =
+    period !== null && input.durationS >= period
+      ? { periodoS: period, repeticiones: Math.max(1, Math.min(Math.round(input.durationS / period), Math.floor(MAX_DURACION_S / period))) }
+      : undefined;
   const times = image
     ? [{ desdeS: 0, hastaS: STILL_S }]
     : voice
       ? timingFromVoice(piece, design, voice.words)
-      : timingFromPlan(piece, design, input.durationS);
+      : timingFromPlan(piece, design, loop?.periodoS ?? input.durationS);
+  // Las escenas ocupan el periodo exacto.
+  if (loop) times.at(-1)!.hastaS = loop.periodoS;
   const end = times.at(-1)!.hastaS;
   if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
   const final = { ...FinalSchema.parse({}), tipo: 'ninguno' as const, estaticoS: 0 };
@@ -244,6 +320,13 @@ export function assemblePiece(input: PieceInput): VideoSpec {
     times,
     final,
     format,
-    { zonasSeguras, serie, stillLogo: image },
+    {
+      zonasSeguras,
+      serie,
+      bucle: loop,
+      franjaLibre: info.zonasSeguras.franjaLibreY,
+      still: image,
+      sounds: type !== 'carrusel',
+    },
   );
 }

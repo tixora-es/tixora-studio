@@ -2,7 +2,7 @@
 import { formatIssues } from '@studio-local/engine/spec';
 import { z } from 'zod';
 import { dropNulls, strictify } from './json-schema.js';
-import { availableComponents, checkScenes, maxScenes, sceneItemsJsonSchema, SceneSchema, type PlanContext } from './plan.js';
+import { availableComponents, checkScenes, LOOK_RULES, maxScenes, sceneItemsJsonSchema, SceneSchema, type PlanContext } from './plan.js';
 import type { PieceKind, Role, SeriesType } from './product.js';
 
 const MAX_CLIP_SCENES = 3;
@@ -11,6 +11,7 @@ const COVER = ['titular', 'imagen_pantalla_completa'];
 export const PieceSchema = z.object({
   tipo: z.enum(['imagen', 'animacion']).optional(),
   resumen: z.string().max(160).default('').describe('De qué trata la pieza, en una frase'),
+  etiqueta: z.string().max(40).optional().describe('Rótulo corto del tema de la pieza'),
   escenas: z.array(SceneSchema).min(1).max(MAX_CLIP_SCENES),
 });
 export type Piece = z.infer<typeof PieceSchema> & { tipo: PieceKind };
@@ -39,7 +40,7 @@ const clipWords = (ctx: SeriesContext) => Math.min(ctx.maxWords ?? 135, Math.rou
 
 export function seriesJsonSchema(ctx: SeriesContext): Record<string, unknown> {
   const root = z.toJSONSchema(z.object({ titulo: z.string(), piezas: z.array(z.unknown()) }), { io: 'input' }) as Record<string, unknown>;
-  const piece = z.toJSONSchema(z.object({ tipo: z.enum(['imagen', 'animacion']), resumen: z.string(), escenas: z.array(z.unknown()) }), {
+  const piece = z.toJSONSchema(z.object({ tipo: z.enum(['imagen', 'animacion']), resumen: z.string(), etiqueta: z.string().optional(), escenas: z.array(z.unknown()) }), {
     io: 'input',
   }) as { properties: Record<string, unknown> };
   piece.properties.escenas = { type: 'array', items: sceneItemsJsonSchema(ctx) };
@@ -74,6 +75,10 @@ export function seriesPrompt(ctx: SeriesContext, redo?: Redo): { system: string;
       : []),
     '- No escribas numeración de piezas ni «desliza»: lo añade la aplicación.',
     '- Textos en pantalla muy breves y legibles.',
+    ...LOOK_RULES,
+    ...(ctx.design.producto.porTipo[ctx.type]?.bucle && !ctx.voice && ctx.format !== 'imagen'
+      ? ['- Cada clip es un bucle que se repite: usa una sola escena que se entienda empezando en cualquier vuelta.']
+      : []),
     '- No inventes cifras, nombres, testimonios, webs ni contactos que no estén en el encargo o en sus adjuntos.',
     '- Los números de `medios` se refieren a los adjuntos visuales listados.',
     ctx.voice

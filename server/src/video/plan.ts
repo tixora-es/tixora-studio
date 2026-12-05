@@ -23,6 +23,10 @@ const SceneShape = {
     .max(4)
     .default([])
     .describe('Adjuntos visuales que muestra la escena, por su número'),
+  adornos: z
+    .object({ pista: z.string().max(40).optional(), boton: z.string().max(40).optional(), pegatina: z.string().max(24).optional() })
+    .optional()
+    .describe('Remates: pista con flecha («desliza», «vota»), botón de acción y pegatina inclinada'),
 };
 const Closing = z.object({ titular: z.string().min(1).max(80), boton: z.string().min(1).max(40) });
 
@@ -38,6 +42,11 @@ export const PlanSchema = z.object({
   cierre: Closing.optional().describe('Pantalla final de llamada a la acción'),
 });
 export type Plan = z.infer<typeof PlanSchema>;
+
+export const LOOK_RULES = [
+  '- Cuando el contenido lo permita, enseña una maqueta de interfaz (mensajes, chat, calendario, buscador…) en lugar de solo texto.',
+  '- `adornos` es opcional: como mucho `pista` o `boton` (no ambos) y, si aporta, una `pegatina` muy corta.',
+];
 
 export interface PlanContext {
   prompt: string;
@@ -79,6 +88,7 @@ export function planPrompt(ctx: PlanContext): { system: string; user: string } {
     'Reglas:',
     `- Entre 2 y ${maxScenes(ctx.durationS)} escenas; duración total aproximada de ${ctx.durationS} s (máximo 60).`,
     '- Textos en pantalla muy breves y legibles.',
+    ...LOOK_RULES,
     '- No inventes cifras, nombres, testimonios, webs ni contactos que no estén en el encargo o en sus adjuntos.',
     '- Los números de `medios` se refieren a los adjuntos visuales listados.',
     ctx.voice

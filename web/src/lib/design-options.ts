@@ -23,7 +23,7 @@ export const LOGO_MODES: Record<Logo['modo'], string> = {
   nunca: 'No mostrar', todas: 'En todas las escenas', inicio_final: 'Al inicio y al final', ia: 'Cuando decida la IA',
 };
 export const LOGO_POSITIONS: Record<Logo['posicion'], string> = {
-  arriba_derecha: 'Arriba a la derecha', arriba_izquierda: 'Arriba a la izquierda', abajo_izquierda: 'Abajo a la izquierda',
+  arriba_derecha: 'Arriba a la derecha', arriba_izquierda: 'Arriba a la izquierda', abajo_izquierda: 'Abajo a la izquierda', arriba_centro: 'Arriba centrado', abajo_centro: 'Abajo centrado',
   abajo_derecha: 'Abajo a la derecha', centro: 'Centro',
 };
 /** Tipografías que se incluyen con la app (SIL OFL). */
