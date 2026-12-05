@@ -102,7 +102,7 @@ MisDiseños/
 
 ### 3. Crea
 
-Elige el producto (vídeo, historias o carrusel), describe lo que quieres, elige diseño y opciones, y genera. Un vídeo dura hasta 60 s; las historias son de 1 a 10 piezas; los carruseles, de 5 a 10 (los diseños actuales piden al menos 5 o 6), en PNG, en clips o mezclados. Puedes seguir el progreso, cancelar, reintentar, reproducir y descargar; en las series, una pieza suelta o todo en un ZIP, y rehacer una sola pieza sin repetir las demás.
+Elige el producto (vídeo, historias o carrusel), describe lo que quieres, elige diseño y opciones, y genera. Un vídeo dura hasta 60 s; las historias son de 1 a 10 piezas; los carruseles, de 2 a 10 (con 2: portada y cierre; un diseño que fije un número exacto de piezas lo mantiene), en PNG, en clips o mezclados. Puedes seguir el progreso, cancelar, reintentar, reproducir y descargar; en las series, una pieza suelta o todo en un ZIP, y rehacer una sola pieza sin repetir las demás.
 
 | Crear | Resultado |
 |---|---|

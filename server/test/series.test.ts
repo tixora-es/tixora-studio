@@ -186,6 +186,18 @@ describe('series', () => {
     expect((await app.call('GET', `/projects/${id}/pieces/9/file`)).status).toBe(404);
   });
 
+  it.each([2, 3, 10])('carrusel de %i piezas aunque el diseño pida 3: portada, intermedias y cierre', async (total) => {
+    const f = fakes();
+    const app = await launch(f);
+    const id = await app.run({ piezas: total });
+    const roles = projectFile(id).piezas.map((p: { rol: string }) => p.rol);
+    expect(projectFile(id).estado).toBe('completado');
+    expect(roles).toEqual(['portada', ...Array(total - 2).fill('intermedia'), 'cierre']);
+    expect(f.rendered).toHaveLength(total);
+    expect(f.rendered.at(-1)!.spec.serie).toMatchObject({ n: total, total, rol: 'cierre' });
+    expect(f.planner.plan).toHaveBeenCalledTimes(1);
+  });
+
   it('rehacer una pieza: solo se planifica y renderiza esa; la anterior se conserva', async () => {
     const f = fakes();
     const app = await launch(f);
@@ -255,7 +267,7 @@ describe('series', () => {
   it('límites antes de gastar créditos y plan que no cumple', async () => {
     const f = fakes();
     const app = await launch(f);
-    expect((await app.request({ piezas: 2 })).json.error.code).toBe('BAD_PIECES');
+    expect((await app.request({ piezas: 1 })).json.error.code).toBe('BAD_PIECES');
     expect((await app.request({ piezas: 11 })).status).toBe(400);
     expect((await app.request({ voz: { id: 'voz_prueba' } })).json.error.code).toBe('VOICE_NOT_ALLOWED');
     expect((await app.request({ producto: 'historia', formato: 'imagen', voz: { id: 'voz_prueba' } })).json.error.code).toBe('VOICE_NOT_ALLOWED');

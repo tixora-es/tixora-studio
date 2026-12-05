@@ -33,8 +33,10 @@ export function seriesOptions(design: Design, type: SeriesType): SeriesOptions |
   if (formatos.length === 2) formatos.push('mixto');
   const clips = formatos.includes('animacion');
   const max = info.piezas.max;
+  // Un carrusel puede ser de 2 a 10 piezas aunque el diseño pida más; un número fijo (min = max) se respeta.
+  const min = type === 'carrusel' && info.piezas.min < max ? Math.min(2, max) : Math.min(info.piezas.min, max);
   return {
-    min: Math.min(info.piezas.min, max),
+    min,
     max,
     formatos,
     duracionS: Math.round(Math.min(MAX_CLIP_S, Math.max(MIN_CLIP_S, info.pieza.duracionS ?? 8))),
