@@ -4,6 +4,10 @@ import { readJson, writePrivateFile } from './files.js';
 export interface AppConfig {
   port?: number;
   designsDir?: string;
+  /** Identifica este equipo en la cola (la carpeta puede estar sincronizada entre varios). */
+  instanceId?: string;
+  /** Modelo de OpenAI; opcional. */
+  openaiModel?: string;
 }
 
 /** Configuración no secreta (`config.json`). */
@@ -21,6 +25,8 @@ export class ConfigStore {
       config.port = raw.port as number;
     }
     if (typeof raw.designsDir === 'string' && raw.designsDir) config.designsDir = raw.designsDir;
+    if (typeof raw.instanceId === 'string' && raw.instanceId) config.instanceId = raw.instanceId;
+    if (typeof raw.openaiModel === 'string' && /^[\w.:-]{1,80}$/.test(raw.openaiModel)) config.openaiModel = raw.openaiModel;
     return config;
   }
 

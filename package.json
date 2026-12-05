@@ -3,13 +3,24 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22.12" },
-  "workspaces": ["engine", "server", "web"],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "engine",
+    "server",
+    "web"
+  ],
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "start": "node scripts/start.mjs",
     "build": "npm run build -w engine && npm run build -w server && npm run build -w web",
-    "typecheck": "npm run build -w engine && npm run typecheck -w server && npm run typecheck -w web",
+    "typecheck": "npm run build -w engine && npm run typecheck -w engine && npm run typecheck -w server && npm run typecheck -w web",
     "test": "npm run build -w engine && npm run test -w server && npm run test -w web"
+  },
+  "overrides": {
+    "@remotion/renderer": {
+      "ws": "^8.23.0"
+    }
   }
 }

@@ -9,6 +9,7 @@ import { isOurApp, listenPersistent, PortBusyError } from './listen.js';
 import { configDir } from './paths.js';
 import { SecretStore } from './secrets.js';
 import { newToken } from './security.js';
+import type { VideoService } from './video/service.js';
 
 export async function run(args: string[] = []): Promise<void> {
   const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -19,9 +20,11 @@ export async function run(args: string[] = []): Promise<void> {
   ensurePrivateDir(dir);
   const config = new ConfigStore(dir);
   let port = 0;
-  const server = http.createServer(
-    createApp({ config, secrets: new SecretStore(dir), token: newToken(), port: () => port, webDir, appRoot }),
-  );
+  const app = createApp({ config, secrets: new SecretStore(dir), token: newToken(), port: () => port, webDir, appRoot });
+  const videos = app.locals.videos as VideoService;
+  const server = http.createServer(app);
+  // Subir un vídeo adjunto puede tardar más que el límite por defecto de Node.
+  server.requestTimeout = 15 * 60_000;
 
   try {
     port = await listenPersistent(server, config, args.includes('--new-port'));
@@ -38,9 +41,17 @@ export async function run(args: string[] = []): Promise<void> {
 
   console.log(`\nTixora Studio en marcha: http://127.0.0.1:${port}/\nPara cerrarlo: Ctrl+C\n`);
 
+  videos.start();
+
   const stop = () => {
-    server.close(() => process.exit(0));
+    server.close();
     server.closeAllConnections();
+    // Margen para cerrar el navegador de render; el trabajo se reanuda al volver a arrancar.
+    const force = setTimeout(() => process.exit(0), 10_000);
+    void videos.shutdown().finally(() => {
+      clearTimeout(force);
+      process.exit(0);
+    });
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);

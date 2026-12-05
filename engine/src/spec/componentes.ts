@@ -152,8 +152,8 @@ export const TablaAnimadaProps = z
 
 export const CierreCtaProps = z.object({
   kicker: opt(80).describe("Frase sobre el titular, p. ej. «¿Quieres verlos tuyos?»"),
-  titular: txt(120).default("Cuéntanos tu problema"),
-  destacadas: z.array(z.string().max(40)).max(4).default(["problema"]),
+  titular: txt(120).default("Hablemos"),
+  destacadas: z.array(z.string().max(40)).max(4).default([]),
   boton: txt(40).default("tuweb.com"),
   pasos: z.array(txt(60)).max(3).default([]),
   contacto: opt(80).describe("Email, teléfono o web bajo los pasos"),

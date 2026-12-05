@@ -25,4 +25,11 @@ function npm(args) {
 
 npm(['ci', '--include=dev', '--no-audit', '--no-fund']);
 npm(['run', 'build']);
+if (process.env.TIXORA_STUDIO_SKIP_BROWSER !== '1') {
+  const render = spawnSync(process.execPath, [path.join(root, 'scripts', 'prepare-render.mjs')], { cwd: root, stdio: 'inherit' });
+  if (render.status !== 0) {
+    console.error('\nNo se ha podido preparar el motor de render (¿hay conexión?). Repite: npm run setup');
+    process.exit(render.status ?? 1);
+  }
+}
 console.log('\nInstalación completada. Arranca con: npm start');

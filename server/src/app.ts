@@ -8,6 +8,11 @@ import { HttpError } from './http-error.js';
 import { DesignLibrary } from './library.js';
 import type { SecretStore } from './secrets.js';
 import { hostAndOriginGuard, tokenGuard } from './security.js';
+import { elevenLabsVoice } from './video/elevenlabs.js';
+import type { Providers } from './video/generate.js';
+import { openAiPlanner } from './video/openai.js';
+import { engineRenderer } from './video/renderer.js';
+import { VideoService } from './video/service.js';
 
 export const APP_ID = 'tixora-studio-local';
 const TOKEN_PLACEHOLDER = '__STUDIO_TOKEN__';
@@ -22,6 +27,8 @@ export interface AppDeps {
   webDir: string;
   /** Raíz del repositorio: no puede usarse como carpeta de diseños. */
   appRoot: string;
+  /** Sustituyen a los proveedores reales (pruebas). */
+  providers?: Partial<Providers>;
 }
 
 export function createApp(deps: AppDeps): Express {
@@ -34,6 +41,18 @@ export function createApp(deps: AppDeps): Express {
   const protectedDirs = [config.dir, deps.appRoot];
 
   const library = new DesignLibrary(() => config.read().designsDir, protectedDirs);
+
+  const videos = new VideoService({
+    config,
+    secrets,
+    library,
+    planner: openAiPlanner({ model: process.env.TIXORA_STUDIO_OPENAI_MODEL || config.read().openaiModel }),
+    voice: elevenLabsVoice(),
+    renderer: engineRenderer(),
+    ...deps.providers,
+  });
+  // La cola la arranca quien escucha (`main`), cuando el puerto ya es nuestro.
+  app.locals.videos = videos;
 
   async function settings(): Promise<Settings> {
     const { designsDir = null } = config.read();
@@ -72,6 +91,7 @@ export function createApp(deps: AppDeps): Express {
   });
   api.put('/settings/keys/:provider', async (req, res) => {
     secrets.set(provider(req.params.provider), req.body?.key);
+    videos.pump();
     res.json(await settings());
   });
   api.delete('/settings/keys/:provider', async (req, res) => {
@@ -81,6 +101,7 @@ export function createApp(deps: AppDeps): Express {
   api.put('/settings/designs-dir', async (req, res) => {
     const designsDir = await checkDesignsDir(req.body?.path, protectedDirs, req.body?.create === true);
     config.update({ designsDir });
+    videos.pump();
     res.json(await settings());
   });
   api.get('/folders', async (req, res) => {
@@ -93,6 +114,39 @@ export function createApp(deps: AppDeps): Express {
     const { type, body } = await library.image(req.params.folder, req.query.path);
     // Contenido de la carpeta del usuario: si se abriera como documento, sin scripts ni red.
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox").type(type).send(body);
+  });
+  api.get('/voices', async (_req, res) => {
+    res.json({ voices: await videos.voices() });
+  });
+  api.get('/projects', async (_req, res) => {
+    res.json({ projects: await videos.list() });
+  });
+  api.post('/projects', async (req, res) => {
+    res.status(201).json(await videos.create(req.body));
+  });
+  api.get('/projects/:id', async (req, res) => {
+    res.json(await videos.get(req.params.id));
+  });
+  // Cuerpo binario (application/octet-stream): se escribe en disco según llega.
+  api.put('/projects/:id/attachments', async (req, res) => {
+    if (!req.is('application/octet-stream')) throw new HttpError(415, 'BAD_TYPE', 'Envía el fichero como binario.');
+    res.json(await videos.attach(req.params.id, req.query.name, req));
+  });
+  api.post('/projects/:id/generate', async (req, res) => {
+    res.status(202).json(await videos.generate(req.params.id));
+  });
+  api.post('/projects/:id/cancel', async (req, res) => {
+    res.json(await videos.cancel(req.params.id));
+  });
+  api.post('/projects/:id/retry', async (req, res) => {
+    res.status(202).json(await videos.retry(req.params.id));
+  });
+  api.get('/projects/:id/video', async (req, res, next) => {
+    const { root, file, name } = await videos.video(req.params.id);
+    res.attachment(name);
+    res.sendFile(file, { root, cacheControl: false }, (error) => {
+      if (error && !res.headersSent) next(error);
+    });
   });
   api.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Ruta no encontrada.');

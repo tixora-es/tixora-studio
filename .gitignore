@@ -1,10 +1,10 @@
 # Dependencias y artefactos
 node_modules/
 dist/
-dist*/
-build/
-out/
+dist-spec/
+dist-node/
 coverage/
+.cache/
 *.tsbuildinfo
 *.log
 logs/
@@ -14,14 +14,14 @@ logs/
 .env.*
 !.env.example
 secrets*.json
-config.json
-*.key
+/config.json
+master.key
 *.pem
 
 # Datos del usuario: la app se entrega vacía
-storage/
-disenos/
-diseños/
+/storage/
+/disenos/
+/diseños/
 _proyectos/
 *.mp4
 *.mov

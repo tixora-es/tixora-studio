@@ -8,6 +8,27 @@ Aplicación local, sin login, para Windows, macOS y Linux. Requisito: Node 22.12
 La consola muestra la URL (solo 127.0.0.1; el puerto se elige al azar la primera vez y se reutiliza).
 Si el puerto guardado lo ocupa otro programa: `npm start -- --new-port`.
 
+`npm run setup` descarga además el navegador de render (unos 100 MB; en Linux puede necesitar bibliotecas del sistema,
+ver https://www.remotion.dev/docs/miscellaneous/linux-dependencies). El render usa Remotion, que tiene licencia propia:
+https://www.remotion.dev/license.
+
+## Vídeos
+
+Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/` (`proyecto.json`, adjuntos, guion, voz y `salidas/video-vN.mp4`).
+La cola genera un vídeo cada vez y se reanuda al volver a arrancar. Al reintentar se reutilizan el guion y la voz ya pagados.
+De momento se maneja por API (la interfaz llega después):
+
+| Ruta (`/api`) | Qué hace |
+|---|---|
+| `GET /voices` | Voces de tu cuenta de ElevenLabs |
+| `POST /projects` | `{ encargo, diseno, duracionS?, voz?: { id }, musica?, subtitulos? }` |
+| `PUT /projects/:id/attachments?name=` | Adjunto binario (png, jpg, webp, mp4, webm, txt, md, csv) |
+| `POST /projects/:id/generate` · `/cancel` · `/retry` | Generar, cancelar, reintentar |
+| `GET /projects` · `/projects/:id` · `/projects/:id/video` | Estado, progreso y descarga |
+
+El encargo, las imágenes y textos adjuntos y la descripción del diseño se envían a OpenAI; la narración, a ElevenLabs.
+El modelo de OpenAI se puede cambiar con `TIXORA_STUDIO_OPENAI_MODEL`.
+
 ## Dónde se guarda la configuración
 
 | Sistema | Carpeta |
@@ -31,7 +52,9 @@ Se puede cambiar con la variable `TIXORA_STUDIO_CONFIG_DIR`.
     npm run typecheck
     npm test
 
-Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (contrato de diseños y, más adelante, render),
+Prueba con render real: variable `STUDIO_TEST_RENDER=1` al ejecutar `npm test`.
+
+Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (contrato Zod, composición y render),
 `scripts/` (instalación y arranque en Node, sin bash).
 
 ## Carpeta de diseños

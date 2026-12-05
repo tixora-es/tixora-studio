@@ -78,6 +78,17 @@ export class DesignLibrary {
     return checkDesignsDir(dir, this.protectedDirs);
   }
 
+  /** Carpeta elegida (base de datos), revalidada. */
+  chosenDir(): Promise<string> {
+    return this.root();
+  }
+
+  /** Un diseño por su carpeta, o null si no está en el listado. */
+  async load(folder: string): Promise<LoadedDesign | null> {
+    const { root, folders } = await locate(await this.root());
+    return folders.includes(folder) ? loadDesign(root, folder) : null;
+  }
+
   async list(): Promise<DesignList> {
     const { root, folders } = await locate(await this.root());
     const designs: DesignSummary[] = [];

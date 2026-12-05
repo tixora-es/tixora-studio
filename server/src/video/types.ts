@@ -1,0 +1,40 @@
+// Proveedores del pipeline: se inyectan para poder probarlo sin red ni créditos.
+import type { VideoSpec } from '@studio-local/engine/spec';
+
+export interface Word {
+  palabra: string;
+  inicio: number;
+  fin: number;
+}
+
+export interface PlanRequest {
+  apiKey: string;
+  system: string;
+  user: string;
+  /** Imágenes adjuntas como data URL. */
+  images: string[];
+  schema: Record<string, unknown>;
+  signal: AbortSignal;
+}
+
+export interface Planner {
+  /** Devuelve el JSON del modelo sin validar. */
+  plan(request: PlanRequest): Promise<unknown>;
+}
+
+export interface Voice {
+  id: string;
+  nombre: string;
+}
+
+export interface VoiceProvider {
+  list(apiKey: string, signal?: AbortSignal): Promise<Voice[]>;
+  speak(request: { apiKey: string; voiceId: string; text: string; signal: AbortSignal }): Promise<{ audio: Buffer; words: Word[] }>;
+}
+
+export interface Renderer {
+  render(request: { spec: VideoSpec; outputPath: string; signal: AbortSignal; onProgress: (p: number) => void }): Promise<void>;
+}
+
+/** Fallo con mensaje apto para el usuario: nunca incluye claves, cabeceras ni cuerpos de respuesta. */
+export class PipelineError extends Error {}
