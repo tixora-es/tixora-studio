@@ -47,3 +47,21 @@
 .ct-again:disabled { opacity: .55; cursor: default; }
 /* En la web las etiquetas de campo van en mayúsculas. */
 .ct-label { text-transform: uppercase; }
+
+.top-nav { display: flex; gap: 24px; }
+/* Galería de diseños */
+.ds-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-bottom: 40px; }
+.ds-head .ct-lead, .ds-head .ct-again { margin: 0; }
+.ds-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 48px 24px; margin: 24px 0 0; padding: 0; list-style: none; }
+.ds-card { min-width: 0; border-top: 1px solid var(--ct-blue); padding-top: 16px; overflow-wrap: anywhere; }
+.ds-card .ct-again { margin: 8px 0 0; }
+.ds-shot { display: flex; align-items: center; justify-content: center; aspect-ratio: 4 / 5; background: var(--ct-field); }
+.ds-shot img { width: 100%; height: 100%; object-fit: contain; }
+.ds-name { margin: 16px 0 10px; font-size: 24px; font-weight: 400; line-height: 1.1; letter-spacing: -0.03em; }
+.ds-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; font-size: 13px; }
+.ds-meta { margin: 10px 0 0; font-size: 13px; color: var(--text-muted); }
+.ds-colors { display: flex; gap: 6px; margin: 10px 0 0; }
+.ds-colors span { width: 18px; height: 18px; border: 1px solid var(--border-medium); }
+.ds-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; margin: 10px 0 0; font-weight: 300; font-size: 16px; line-height: 1.25; }
+.ds-err { margin: 0; }
+.ds-err ul { margin: 0; padding-left: 18px; }

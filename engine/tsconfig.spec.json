@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "node16", "moduleResolution": "node16", "strict": true, "skipLibCheck": true,
+    "declaration": true, "rootDir": "src/spec", "outDir": "dist-spec", "types": [], "lib": ["ES2022", "DOM"]
+  },
+  "include": ["src/spec"]
+}

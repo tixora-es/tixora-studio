@@ -28,3 +28,25 @@ export interface FolderListing {
 export interface ApiError {
   error: { code: string; message: string };
 }
+
+export interface DesignSummary {
+  /** Nombre de la carpeta; identifica el diseño. */
+  folder: string;
+  ok: boolean;
+  /** Motivos por los que no se puede usar. */
+  errors: string[];
+  /** Rutas relativas de las imágenes de muestra. */
+  samples: string[];
+  info?: {
+    nombre: string;
+    descripcion: string;
+    ancho: number;
+    alto: number;
+    tipos: ('video' | 'historia' | 'carrusel')[];
+    colores: string[];
+  };
+}
+
+export interface DesignList {
+  designs: DesignSummary[];
+}

@@ -35,7 +35,22 @@ async function resolveExisting(target: string): Promise<string> {
   }
 }
 
+/**
+ * Windows: `\\\\servidor\\recurso`, `\\\\localhost\\C$` o `\\\\?\\C:\\` nombran el mismo disco con otra ruta y
+ * esquivarían la comparación con las carpetas protegidas, así que se rechazan.
+ */
+export function assertLocalPath(value: string, platform: NodeJS.Platform = process.platform): void {
+  if (platform === 'win32' && /^[\\/]{2}/.test(value)) {
+    throw new HttpError(
+      400,
+      'FORBIDDEN_FOLDER',
+      'No se admiten rutas de red ni con prefijo especial (\\\\…). Usa una carpeta con letra de unidad.',
+    );
+  }
+}
+
 function assertAllowed(dir: string, protectedDirs: string[]): void {
+  assertLocalPath(dir);
   if (path.dirname(dir) === dir) {
     throw new HttpError(400, 'FORBIDDEN_FOLDER', 'No se puede usar la raíz del disco. Elige una carpeta.');
   }
@@ -50,6 +65,7 @@ function assertAllowed(dir: string, protectedDirs: string[]): void {
 
 /** Comprueba la carpeta de diseños y devuelve su ruta real. `protectedDirs`: configuración y aplicación. */
 export async function checkDesignsDir(input: unknown, protectedDirs: string[], create = false): Promise<string> {
+  assertLocalPath(typeof input === 'string' ? input.trim() : '');
   const target = parsePath(input);
   const protectedReal = await Promise.all(protectedDirs.map(resolveExisting));
   assertAllowed(await resolveExisting(target), protectedReal);

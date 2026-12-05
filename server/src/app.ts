@@ -5,6 +5,7 @@ import { PROVIDERS, type Provider, type Settings } from './api-types.js';
 import type { ConfigStore } from './config-store.js';
 import { checkDesignsDir, listFolders } from './folders.js';
 import { HttpError } from './http-error.js';
+import { DesignLibrary } from './library.js';
 import type { SecretStore } from './secrets.js';
 import { hostAndOriginGuard, tokenGuard } from './security.js';
 
@@ -31,6 +32,8 @@ export function createApp(deps: AppDeps): Express {
   app.use(hostAndOriginGuard(deps.port));
 
   const protectedDirs = [config.dir, deps.appRoot];
+
+  const library = new DesignLibrary(() => config.read().designsDir, protectedDirs);
 
   async function settings(): Promise<Settings> {
     const { designsDir = null } = config.read();
@@ -83,6 +86,14 @@ export function createApp(deps: AppDeps): Express {
   api.get('/folders', async (req, res) => {
     res.json(await listFolders(req.query.path));
   });
+  api.get('/designs', async (_req, res) => {
+    res.json(await library.list());
+  });
+  api.get('/designs/:folder/image', async (req, res) => {
+    const { type, body } = await library.image(req.params.folder, req.query.path);
+    // Contenido de la carpeta del usuario: si se abriera como documento, sin scripts ni red.
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox").type(type).send(body);
+  });
   api.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Ruta no encontrada.');
   });
@@ -90,7 +101,7 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(express.static(deps.webDir, { index: false, dotfiles: 'ignore', redirect: false }));
   // El token viaja dentro del HTML: otro origen no puede leerlo (misma política de origen + Host validado).
-  app.get(['/', '/index.html', '/ajustes'], (_req, res) => {
+  app.get(['/', '/index.html', '/ajustes', '/disenos'], (_req, res) => {
     const html = readFileSync(path.join(deps.webDir, 'index.html'), 'utf8');
     res.set('Cache-Control', 'no-store').type('html').send(html.replace(TOKEN_PLACEHOLDER, deps.token));
   });

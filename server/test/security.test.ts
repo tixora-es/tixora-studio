@@ -142,3 +142,12 @@ describe('Carpeta de diseños por API', () => {
     expect(JSON.parse(res.text).designsDirOk).toBe(true);
   });
 });
+
+describe('diseños', () => {
+  it('exige token para listar y para las imágenes', async () => {
+    for (const url of ['/api/designs', '/api/designs/uno/image?path=muestras/a.jpg']) {
+      expect((await call(url)).status).toBe(403);
+    }
+    expect((await call('/api/designs', { headers: { 'x-studio-token': TOKEN } })).status).not.toBe(403);
+  });
+});

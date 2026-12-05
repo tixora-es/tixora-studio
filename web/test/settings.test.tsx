@@ -43,3 +43,19 @@ describe('Ajustes', () => {
     expect(await screen.findByText('Crear carpeta y usarla')).toBeTruthy();
   });
 });
+
+describe('Diseños', () => {
+  it('enseña los válidos y explica los inválidos', async () => {
+    window.history.pushState({}, '', '/disenos');
+    window.matchMedia ??= () => ({ matches: false, addEventListener() {}, addListener() {} }) as unknown as MediaQueryList;
+    const designs = [
+      { folder: 'uno', ok: true, errors: [], samples: [], info: { nombre: 'Estilo uno', descripcion: '', ancho: 1080, alto: 1920, tipos: ['video'], colores: ['#fff'] } },
+      { folder: 'dos', ok: false, errors: ['nombre: falta'], samples: [] },
+    ];
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ designs }))));
+    render(<QueryClientProvider client={new QueryClient()}><App /></QueryClientProvider>);
+    expect(await screen.findByText('Estilo uno')).toBeTruthy();
+    expect(screen.getByText('nombre: falta')).toBeTruthy();
+    window.history.pushState({}, '', '/');
+  });
+});

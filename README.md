@@ -31,5 +31,11 @@ Se puede cambiar con la variable `TIXORA_STUDIO_CONFIG_DIR`.
     npm run typecheck
     npm test
 
-Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (motor de render, pendiente),
+Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (contrato de diseños y, más adelante, render),
 `scripts/` (instalación y arranque en Node, sin bash).
+
+## Carpeta de diseños
+
+`<carpeta>/<id>/diseno.json` (formato `tixora-diseno/1`) con `fuentes/`, `audio/`, `marca/` y `muestras/`. El nombre de la
+carpeta debe coincidir con el `id`. Las rutas son relativas, con `/`, y no pueden salir de la carpeta del diseño (tampoco
+con enlaces). Nada de la carpeta se ejecuta y los SVG se sanean antes de mostrarse. En Windows no se admiten rutas de red.
