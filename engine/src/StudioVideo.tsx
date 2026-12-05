@@ -127,6 +127,12 @@ const SceneShell: React.FC<{ spec: VideoSpec; escena: Escena; fromF: number; dur
   </Sequence>
 );
 
+/** Último fotograma fijo. Va fuera de una `Sequence` corta: `Freeze` limita el fotograma a la duración de la que lo contiene. */
+const Quieto: React.FC<{ desde: number; dura: number; frame: number; children: React.ReactNode }> = ({ desde, dura, frame, children }) => {
+  const actual = useCurrentFrame();
+  return actual >= desde && actual < desde + dura ? <Freeze frame={frame}>{children}</Freeze> : null;
+};
+
 /** Fundido a negro/blanco de los últimos 0,8 s (o a transparente si la salida es con alfa). */
 const FundidoFinal: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   const { fps, durationInFrames } = useVideoConfig();
@@ -180,11 +186,9 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
         </Sequence>
       )}
       {!bloque && holdF > 0 && (
-        <Sequence from={finF} durationInFrames={holdF} name="final · último fotograma fijo">
-          <Freeze frame={ultimaDurF - 1}>
-            <SceneBody spec={spec} escena={ultima} durF={ultimaDurF} entra={null} sale={null} fija />
-          </Freeze>
-        </Sequence>
+        <Quieto desde={finF} dura={holdF} frame={ultimaDurF - 1}>
+          <SceneBody spec={spec} escena={ultima} durF={ultimaDurF} entra={null} sale={null} fija />
+        </Quieto>
       )}
       {spec.inicio.tipo !== "ninguno" && (
         <Sequence from={0} durationInFrames={Math.max(1, Math.round(spec.inicio.duracionS * fps))} name={`inicio · ${spec.inicio.tipo}`}>

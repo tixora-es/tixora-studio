@@ -3,6 +3,7 @@ import { COMPONENTES_META, formatIssues } from '@studio-local/engine/spec';
 import { z } from 'zod';
 import type { Design } from '../design.js';
 import { dropNulls, strictify } from './json-schema.js';
+import { fromVoxelScene, MAX_VOXEL_SCENES, voxelItemJsonSchema, voxelRules, voxelSceneErrors, type VoxelContext } from './voxel-plan.js';
 
 export const MAX_SCENES = 12;
 /** Aproximadamente 55 s de locución: se comprueba antes de gastar créditos de voz. */
@@ -57,10 +58,12 @@ export interface PlanContext {
   /** Adjuntos visuales, en el orden de numeración. */
   media: { name: string; type: 'imagen' | 'video' }[];
   texts: { name: string; content: string }[];
+  /** Diseño voxel: las escenas son maquetas 3D inventadas por la IA. */
+  voxel?: VoxelContext;
 }
 
 export const availableComponents = (ctx: Pick<PlanContext, 'media'>) =>
-  Object.values(COMPONENTES_META).filter((c) => c.minMedios <= ctx.media.length);
+  Object.values(COMPONENTES_META).filter((c) => c.id !== 'escena_voxel' && c.minMedios <= ctx.media.length);
 
 const jsonSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' }) as Record<string, unknown>;
 
@@ -76,19 +79,21 @@ export function sceneItemsJsonSchema(ctx: Pick<PlanContext, 'media'>) {
 
 export function planJsonSchema(ctx: PlanContext): Record<string, unknown> {
   const root = jsonSchema(z.object({ titulo: z.string(), escenas: z.array(z.unknown()), cierre: Closing.optional() }));
-  (root.properties as Record<string, unknown>).escenas = { type: 'array', items: sceneItemsJsonSchema(ctx) };
+  (root.properties as Record<string, unknown>).escenas = { type: 'array', items: ctx.voxel ? voxelItemJsonSchema() : sceneItemsJsonSchema(ctx) };
   return strictify(root) as Record<string, unknown>;
 }
+
+export const sceneLimit = (ctx: Pick<PlanContext, 'durationS' | 'voxel'>) =>
+  ctx.voxel ? Math.min(MAX_VOXEL_SCENES, maxScenes(ctx.durationS)) : maxScenes(ctx.durationS);
 
 export function planPrompt(ctx: PlanContext): { system: string; user: string } {
   const system = [
     'Eres guionista y director de vídeos cortos. Devuelves solo el plan en el JSON pedido, en el idioma del encargo.',
-    'Compón el vídeo con escenas de este catálogo:',
-    ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`),
+    ...(ctx.voxel ? voxelRules(ctx.voxel) : ['Compón el vídeo con escenas de este catálogo:', ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`)]),
     'Reglas:',
-    `- Entre 2 y ${maxScenes(ctx.durationS)} escenas; duración total aproximada de ${ctx.durationS} s (máximo 60).`,
+    `- Entre 2 y ${sceneLimit(ctx)} escenas; duración total aproximada de ${ctx.durationS} s (máximo 60).`,
     '- Textos en pantalla muy breves y legibles.',
-    ...LOOK_RULES,
+    ...(ctx.voxel ? [] : LOOK_RULES),
     '- No inventes cifras, nombres, testimonios, webs ni contactos que no estén en el encargo o en sus adjuntos.',
     '- Los números de `medios` se refieren a los adjuntos visuales listados.',
     ctx.voice
@@ -108,12 +113,13 @@ export function planPrompt(ctx: PlanContext): { system: string; user: string } {
 }
 
 /** Valida cada escena contra el catálogo y la normaliza (medios y narración). */
-export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media'>, voice: boolean): string[] {
+export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media' | 'voxel'>, voice: boolean): string[] {
   const errors: string[] = [];
   scenes.forEach((scene, i) => {
     const at = `escenas[${i}]`;
     const component = Object.hasOwn(COMPONENTES_META, scene.componente) ? COMPONENTES_META[scene.componente] : undefined;
     if (!component) return void errors.push(`${at}.componente: no existe`);
+    if ((scene.componente === 'escena_voxel') !== (ctx.voxel !== undefined)) return void errors.push(`${at}.componente: no es de este tipo de diseño`);
     // Solo los componentes de medios los usan, y siempre empezando por el primero.
     scene.medios = component.minMedios ? scene.medios.filter((m) => m.adjunto < ctx.media.length) : [];
     if (scene.medios.length < component.minMedios) errors.push(`${at}.medios: ${component.id} necesita un adjunto válido`);
@@ -121,6 +127,7 @@ export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media'>, vo
     delete scene.props.cambiosS;
     const props = component.propsSchema.safeParse(scene.props);
     if (!props.success) errors.push(...formatIssues(props.error.issues).map((e) => `${at}.props.${e}`));
+    else if (ctx.voxel) errors.push(...voxelSceneErrors(scene.props.escena, ctx.voxel).map((e) => `${at}.escena.${e}`));
     if (voice && !scene.narracion.trim()) errors.push(`${at}.narracion: falta`);
     if (!voice) scene.narracion = '';
   });
@@ -129,12 +136,18 @@ export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media'>, vo
 
 export type PlanResult = { ok: true; plan: Plan } | { ok: false; errors: string[] };
 
+/** Pasa las escenas voxel de la IA al formato del guion. */
+export function voxelPlan(raw: unknown): unknown {
+  const plan = dropNulls(raw) as { escenas?: unknown } | null;
+  return plan && Array.isArray(plan.escenas) ? { ...plan, escenas: plan.escenas.map(fromVoxelScene) } : plan;
+}
+
 export function parsePlan(raw: unknown, ctx: PlanContext): PlanResult {
-  const parsed = PlanSchema.safeParse(dropNulls(raw));
+  const parsed = PlanSchema.safeParse(ctx.voxel ? voxelPlan(raw) : dropNulls(raw));
   if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error.issues).slice(0, 12) };
   const plan = parsed.data;
   const errors: string[] = [];
-  const limit = maxScenes(ctx.durationS);
+  const limit = sceneLimit(ctx);
   if (plan.escenas.length > limit) errors.push(`escenas: demasiadas para ${ctx.durationS} s (máximo ${limit})`);
   errors.push(...checkScenes(plan.escenas, ctx, ctx.voice));
   const words = plan.escenas.reduce((n, s) => n + s.narracion.split(/\s+/).filter(Boolean).length, 0);

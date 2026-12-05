@@ -10,3 +10,4 @@ export * from "./marca";
 export * from "./medios";
 export * from "./audio";
 export * from "./sonidos";
+export * from "./voxel";

@@ -99,6 +99,11 @@ export const api = {
   suggestDesign: (descripcion: string) => request<{ draft: Draft }>('POST', '/api/designs/suggest', { descripcion }),
   previewDesign: (draft: Draft, escena: 'portada' | 'cierre', folder?: string) =>
     postBlob('/api/designs/preview', { draft, escena, folder }, 'No se ha podido preparar la vista previa.'),
+  approve: (id: string) => request<ProjectView>('POST', `${project(id)}/approve`),
+  redoScene: (id: string, n: number, instrucciones: string) =>
+    request<ProjectView>('POST', `${project(id)}/scenes/${n}/redo`, { instrucciones }),
+  scenePreview: (id: string, n: number) => blob(`${project(id)}/scenes/${n}/preview`, 'Vista previa no disponible.'),
+  setGraphics: (graficos: 'software' | 'gpu') => request<Settings>('PUT', '/api/settings/graphics', { graficos }),
   saveFreeDesign: (id: string, nombre: string) => request<ProjectView>('POST', `${project(id)}/save-design`, { nombre }),
   designImage: (folder: string, path: string) =>
     blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),

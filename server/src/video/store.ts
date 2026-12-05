@@ -11,7 +11,7 @@ export const PROJECT_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 const PROJECT_FILE = 'proyecto.json';
 
 export const RUNNING = ['planificando', 'voz', 'renderizando'] as const;
-export const STATES = ['borrador', 'en_cola', ...RUNNING, 'completado', 'error', 'cancelado'] as const;
+export const STATES = ['borrador', 'en_cola', ...RUNNING, 'revision', 'completado', 'error', 'cancelado'] as const;
 export type ProjectState = (typeof STATES)[number];
 
 const Attachment = z.object({
@@ -55,6 +55,10 @@ export const ProjectSchema = z.object({
   musica: z.boolean(),
   subtitulos: z.boolean(),
   adjuntos: z.array(Attachment).max(8).default([]),
+  /** Voxel: un fotograma por escena para revisar antes del render. */
+  vista: z.array(z.object({ n: z.number().int().min(1).max(12), file: z.string().regex(/^escena-\d{2}-v\d{1,4}\.png$/) })).max(12).default([]),
+  aprobado: z.boolean().default(false),
+  rehacerEscena: z.object({ n: z.number().int().min(1).max(12), instrucciones: z.string().max(600), planificado: z.boolean() }).nullable().default(null),
   /** Tope de narración tras una locución que no cupo en 60 s. */
   maxPalabras: z.number().int().min(1).optional(),
   estado: z.enum(STATES),

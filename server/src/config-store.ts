@@ -8,6 +8,8 @@ export interface AppConfig {
   instanceId?: string;
   /** Modelo de OpenAI; opcional. */
   openaiModel?: string;
+  /** Con qué se dibujan las escenas 3D: sin tarjeta gráfica (por defecto) o con ella. */
+  graficos?: 'software' | 'gpu';
 }
 
 /** Configuración no secreta (`config.json`). */
@@ -27,6 +29,7 @@ export class ConfigStore {
     if (typeof raw.designsDir === 'string' && raw.designsDir) config.designsDir = raw.designsDir;
     if (typeof raw.instanceId === 'string' && raw.instanceId) config.instanceId = raw.instanceId;
     if (typeof raw.openaiModel === 'string' && /^[\w.:-]{1,80}$/.test(raw.openaiModel)) config.openaiModel = raw.openaiModel;
+    if (raw.graficos === 'software' || raw.graficos === 'gpu') config.graficos = raw.graficos;
     return config;
   }
 

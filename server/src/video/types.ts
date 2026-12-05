@@ -15,6 +15,8 @@ export interface PlanRequest {
   images: string[];
   schema: Record<string, unknown>;
   signal: AbortSignal;
+  /** Respuestas largas (escenas 3D). */
+  maxTokens?: number;
 }
 
 export interface Planner {

@@ -35,7 +35,7 @@ export function strictify(node: unknown): unknown {
 
 /** Quita los `null` con los que el modo estricto representa los opcionales. */
 export function dropNulls(value: unknown, depth = 0): unknown {
-  if (depth > 12) return undefined;
+  if (depth > 24) return undefined;
   if (Array.isArray(value)) return value.map((v) => dropNulls(v, depth + 1));
   if (!value || typeof value !== 'object') return value;
   return Object.fromEntries(

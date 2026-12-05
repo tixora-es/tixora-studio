@@ -12,6 +12,7 @@ import {
 import type { Design } from '../design.js';
 import type { Plan } from './plan.js';
 import type { Role, SeriesType } from './product.js';
+import { voxelStyleOf } from './voxel-plan.js';
 import type { Piece } from './series-plan.js';
 import { NarrationTooLongError, type Word } from './types.js';
 
@@ -198,6 +199,7 @@ function buildSpec(
     tema: { ...design.tema, fuentes: design.tema.fuentes.map((f) => ({ ...f, src: asset(f.src) })) },
     zonasSeguras: extra.zonasSeguras ?? design.zonasSeguras,
     serie: extra.serie,
+    voxel: voxelStyleOf(design) ?? undefined,
     bucle: loop,
     franjaLibre: extra.franjaLibre,
     logo: {

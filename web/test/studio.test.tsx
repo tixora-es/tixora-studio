@@ -27,7 +27,7 @@ const libre = {
 const list = (...designs: unknown[]) => ({ designs, libre });
 const project = (estado: string, extra: object = {}) => ({
   id: 'p1', creado: '2026-01-01T10:00:00Z', titulo: 'Mi vídeo', encargo: 'Un encargo', diseno: 'uno', duracionS: 20, voz: null,
-  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], libre: null as { nombre: string; colores: string[]; guardado: string | null } | null, ...extra,
+  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], vista: [] as { n: number; file: string }[], libre: null as { nombre: string; colores: string[]; guardado: string | null } | null, ...extra,
 });
 
 type Route = (body: unknown) => [number, unknown];
@@ -256,6 +256,23 @@ describe('progreso e historial', () => {
     expect(await screen.findByText('OpenAI ha rechazado la clave.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Reintentar/ }));
     await waitFor(() => expect(calls.some((c) => c.url === '/api/projects/p1/retry')).toBe(true));
+  });
+  it('voxel: enseña las escenas, rehace una y monta', async () => {
+    URL.createObjectURL = vi.fn(() => 'blob:x');
+    URL.revokeObjectURL = vi.fn();
+    const review = project('revision', { vista: [{ n: 1, file: 'escena-01-v1.png' }, { n: 2, file: 'escena-02-v1.png' }] });
+    const calls = open('/videos/p1', {
+      'GET /api/projects/p1': ok(review),
+      'GET /api/projects/p1/scenes/1/preview': ok({}),
+      'GET /api/projects/p1/scenes/2/preview': ok({}),
+      'POST /api/projects/p1/scenes/2/redo': () => [202, review],
+      'POST /api/projects/p1/approve': () => [202, review],
+    });
+    fireEvent.change(await screen.findByLabelText('Qué cambiar en la escena 2 (opcional)'), { target: { value: 'Más grande' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Rehacer la escena 2' }));
+    await waitFor(() => expect(calls.find((c) => c.url === '/api/projects/p1/scenes/2/redo')?.body).toEqual({ instrucciones: 'Más grande' }));
+    fireEvent.click(screen.getByRole('button', { name: /Montar el vídeo/ }));
+    await waitFor(() => expect(calls.some((c) => c.url === '/api/projects/p1/approve')).toBe(true));
   });
   it('lista los vídeos con enlace al detalle', async () => {
     open('/videos', { 'GET /api/projects': ok({ projects: [project('completado')] }) });

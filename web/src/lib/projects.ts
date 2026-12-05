@@ -6,6 +6,7 @@ export const STATE_LABEL: Record<ProjectState, string> = {
   planificando: 'Escribiendo el guion',
   voz: 'Grabando la voz',
   renderizando: 'Montando',
+  revision: 'Por revisar',
   completado: 'Listo',
   error: 'Con error',
   cancelado: 'Cancelado',

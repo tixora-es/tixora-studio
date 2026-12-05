@@ -1,7 +1,8 @@
 // Render real con el motor (Remotion). Se carga solo al renderizar.
+import type { Graficos } from '@studio-local/engine/node';
 import { PipelineError, type Renderer } from './types.js';
 
-export function engineRenderer(concurrency = 1): Renderer {
+export function engineRenderer(concurrency = 1, graficos: () => Graficos = () => 'software'): Renderer {
   async function run(signal: AbortSignal, work: (engine: typeof import('@studio-local/engine/node'), bundleDir: string) => Promise<unknown>) {
     const engine = await import('@studio-local/engine/node');
     const bundleDir = await engine.bundleEngine();
@@ -16,10 +17,10 @@ export function engineRenderer(concurrency = 1): Renderer {
   }
   return {
     render: ({ spec, outputPath, signal, onProgress }) =>
-      run(signal, (engine, bundleDir) => engine.renderVideo({ spec, bundleDir, outputPath, signal, onProgress, concurrency })),
+      run(signal, (engine, bundleDir) => engine.renderVideo({ spec, bundleDir, outputPath, signal, onProgress, concurrency, graficos: graficos() })),
     still: ({ spec, frame, outputPath, signal }) =>
       run(signal, (engine, bundleDir) =>
-        engine.renderStillAt({ spec, bundleDir, frame, outputPath, signal, scale: spec.formato.escala }),
+        engine.renderStillAt({ spec, bundleDir, frame, outputPath, signal, scale: spec.formato.escala, graficos: graficos() }),
       ),
   };
 }

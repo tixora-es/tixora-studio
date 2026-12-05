@@ -55,7 +55,12 @@ export function createApp(deps: AppDeps): Express {
   const providers: Providers = {
     planner: openAiPlanner({ model: process.env.TIXORA_STUDIO_OPENAI_MODEL || config.read().openaiModel }),
     voice: elevenLabsVoice(),
-    renderer: engineRenderer(),
+    renderer: engineRenderer(1, () => {
+      // La variable de entorno permite probar otros renderizadores de Chrome (angle, egl, swiftshader…).
+      const forced = process.env.TIXORA_STUDIO_GL;
+      const known = ['swangle', 'swiftshader', 'angle', 'angle-egl', 'egl', 'vulkan'] as const;
+      return known.find((g) => g === forced) ?? config.read().graficos ?? 'software';
+    }),
     ...deps.providers,
   };
   const videos = new VideoService({ config, secrets, library, ...providers });
@@ -93,6 +98,7 @@ export function createApp(deps: AppDeps): Express {
       configDir: config.dir,
       // ElevenLabs es opcional: solo hace falta para las piezas con voz.
       ready: designsDirOk && keys.openai.configured,
+      graficos: config.read().graficos ?? 'software',
     };
   }
 
@@ -168,6 +174,12 @@ export function createApp(deps: AppDeps): Express {
     const designsDir = await checkDesignsDir(req.body?.path, protectedDirs, req.body?.create === true);
     config.update({ designsDir });
     videos.pump();
+    res.json(await settings());
+  });
+  api.put('/settings/graphics', async (req, res) => {
+    const graficos = req.body?.graficos;
+    if (graficos !== 'software' && graficos !== 'gpu') throw new HttpError(400, 'BAD_REQUEST', 'Valor no válido.');
+    config.update({ graficos });
     res.json(await settings());
   });
   api.get('/folders', async (req, res) => {
@@ -260,6 +272,23 @@ export function createApp(deps: AppDeps): Express {
   api.get('/projects/:id/pieces/:n/file', async (req, res, next) => {
     const { root, file, name } = await videos.piece(req.params.id, pieceNumber(req.params.n));
     res.attachment(name);
+    res.sendFile(file, { root, cacheControl: false }, (error) => {
+      if (error && !res.headersSent) next(error);
+    });
+  });
+  const sceneNumber = (value: unknown) => {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 12) throw new HttpError(404, 'NOT_FOUND', 'Esa escena no existe.');
+    return n;
+  };
+  api.post('/projects/:id/approve', async (req, res) => {
+    res.status(202).json(await videos.approve(req.params.id));
+  });
+  api.post('/projects/:id/scenes/:n/redo', async (req, res) => {
+    res.status(202).json(await videos.redoScene(req.params.id, sceneNumber(req.params.n), req.body));
+  });
+  api.get('/projects/:id/scenes/:n/preview', async (req, res, next) => {
+    const { root, file } = await videos.scenePreview(req.params.id, sceneNumber(req.params.n));
     res.sendFile(file, { root, cacheControl: false }, (error) => {
       if (error && !res.headersSent) next(error);
     });

@@ -16,6 +16,8 @@ export interface Settings {
   designsDirOk: boolean;
   configDir: string;
   ready: boolean;
+  /** Escenas 3D: sin tarjeta gráfica o con ella. */
+  graficos: 'software' | 'gpu';
 }
 
 /** Respuesta al guardar una clave: los ajustes y el resultado de probarla (sin gastar créditos). */
@@ -75,7 +77,7 @@ export interface DesignList {
 }
 
 export type ProjectState =
-  | 'borrador' | 'en_cola' | 'planificando' | 'voz' | 'renderizando' | 'completado' | 'error' | 'cancelado';
+  | 'borrador' | 'en_cola' | 'planificando' | 'voz' | 'renderizando' | 'revision' | 'completado' | 'error' | 'cancelado';
 
 /** Lo que la web usa de un proyecto. */
 export interface ProjectView {
@@ -97,6 +99,8 @@ export interface ProjectView {
   progreso: number;
   error: string | null;
   salidas: string[];
+  /** Voxel: fotogramas para revisar antes del render. */
+  vista: { n: number; file: string }[];
   /** Solo con «diseño libre»: el estilo propuesto (cuando ya existe) y la carpeta donde se guardó, si se guardó. */
   libre: { nombre: string; colores: string[]; guardado: string | null } | null;
 }

@@ -17,7 +17,7 @@ export function openAiPlanner(options: HttpOptions & { model?: string; baseUrl?:
         0,
       );
     },
-    async plan({ apiKey, system, user, images, schema, signal }: PlanRequest) {
+    async plan({ apiKey, system, user, images, schema, signal, maxTokens }: PlanRequest) {
       const content = images.length
         ? [{ type: 'text', text: user }, ...images.map((url) => ({ type: 'image_url', image_url: { url } }))]
         : user;
@@ -34,11 +34,11 @@ export function openAiPlanner(options: HttpOptions & { model?: string; baseUrl?:
               { role: 'user', content },
             ],
             response_format: { type: 'json_schema', json_schema: { name: 'emitir_plan', strict: true, schema } },
-            max_completion_tokens: 12_000,
+            max_completion_tokens: maxTokens ?? 12_000,
           }),
           signal,
         },
-        options,
+        maxTokens ? { timeoutMs: 420_000, ...options } : options,
       )) as { choices?: { finish_reason?: string; message?: { content?: string | null; refusal?: string | null } }[] };
       const choice = json.choices?.[0];
       if (choice?.message?.refusal) throw new PipelineError('OpenAI ha rechazado la petición por su contenido.');

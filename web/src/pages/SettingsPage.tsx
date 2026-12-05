@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { DesignsFolder } from '../components/DesignsFolder';
 import { KeyField } from '../components/KeyField';
+import { GraphicsChoice } from '../components/GraphicsChoice';
 import { LinkButton } from '../components/Button';
 import { api } from '../lib/api';
 import { ErrorBox, Loading, Page } from '../components/Page';
@@ -62,6 +63,12 @@ export function SettingsPage() {
                   <p className="st-help">Aquí viven tus estilos y proyectos. Usa una carpeta aparte; puede estar sincronizada.</p>
                   <div className="ct-form">
                     <DesignsFolder settings={data} />
+                  </div>
+                </div>
+                <div className="st-block">
+                  <h2 className="ct-form-title">Escenas 3D</h2>
+                  <div className="ct-form">
+                    <GraphicsChoice value={data.graficos} />
                   </div>
                 </div>
               </>

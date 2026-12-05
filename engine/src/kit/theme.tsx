@@ -58,6 +58,10 @@ export interface ThemeValue {
   bandaLogo: number;
   /** `y` donde empiezan los subtítulos cuando van abajo; null si no hay nada que esquivar. */
   subtitulosTop: number | null;
+  /** Hay voz con subtítulos en pantalla (en la posición que sea). */
+  haySubtitulos: boolean;
+  /** Estilo voxel que impone el diseño. */
+  voxel: VideoSpec["voxel"];
   /** El logo ocupa la esquina inferior izquierda: el rótulo «Datos de ejemplo» va a la derecha. */
   logoAbajoIzquierda: boolean;
 }
@@ -131,6 +135,8 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
       pesoTitulos: pesoTitulos(t),
       bandaLogo: spec.logo.modo !== "nunca" && spec.logo.posicion.startsWith("arriba") ? Math.min(width, height) * { S: 0.04, M: 0.058, L: 0.085 }[spec.logo.tamano] * 1.12 + 36 * u : 0,
       subtitulosTop: banda?.abajo ? banda.top : null,
+      haySubtitulos: banda !== null,
+      voxel: spec.voxel,
       logoAbajoIzquierda: spec.logo.modo !== "nunca" && spec.logo.posicion === "abajo_izquierda",
     };
   }, [spec, width, height]);

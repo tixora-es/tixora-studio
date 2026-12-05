@@ -14,7 +14,7 @@ import { addAttachment } from './attachments.js';
 import { VOICE_ID } from './elevenlabs.js';
 import { proposeDraft } from './design-ai.js';
 import { FREE_DESIGN, FREE_FOLDER, FREE_FORMAT, freeDefaultDesign } from './free-design.js';
-import { generate, type Job, type Providers } from './generate.js';
+import { generate, PREVIEW_DIR, type Job, type Providers } from './generate.js';
 import { MAX_CLIP_S, MIN_CLIP_S, seriesOptions } from './product.js';
 import { generateSeries } from './series-generate.js';
 import { ProjectStore, RUNNING, safeDir, safeFile, type Project } from './store.js';
@@ -142,7 +142,7 @@ export class VideoService {
 
   async create(body: unknown): Promise<Project> {
     const producto = (body as { producto?: unknown } | null)?.producto ?? 'video';
-    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null };
+    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null, vista: [], aprobado: false, rehacerEscena: null };
     if (producto === 'video') {
       const data = { ...this.parse(NewVideo, body), producto: 'video' as const, serie: null };
       await this.designFor(data);
@@ -206,6 +206,27 @@ export class VideoService {
     const project = (await this.store()).read(id);
     if (!project.piezas.some((p) => p.n === n)) throw new HttpError(404, 'NOT_FOUND', 'Esa pieza no existe.');
     return this.enqueue(id, ['completado', 'error', 'cancelado'], { rehacer: { n, instrucciones, planificado: false } });
+  }
+
+  /** Voxel: da por buenas las escenas y monta el vídeo. */
+  approve(id: string): Promise<Project> {
+    return this.enqueue(id, ['revision'], { aprobado: true });
+  }
+
+  /** Voxel: escribe de nuevo una sola escena y vuelve a enseñar su fotograma. */
+  async redoScene(id: string, n: number, body: unknown): Promise<Project> {
+    const { instrucciones } = this.parse(RedoPiece, body ?? {});
+    const project = (await this.store()).read(id);
+    if (!project.vista.some((v) => v.n === n)) throw new HttpError(404, 'NOT_FOUND', 'Esa escena no existe.');
+    return this.enqueue(id, ['revision', 'completado', 'error', 'cancelado'], { aprobado: false, rehacerEscena: { n, instrucciones, planificado: false } });
+  }
+
+  async scenePreview(id: string, n: number): Promise<{ root: string; file: string }> {
+    const store = await this.store();
+    const file = store.read(id).vista.find((v) => v.n === n)?.file;
+    const root = path.join(store.dir(id), PREVIEW_DIR);
+    if (!file || !safeDir(store.dir(id), PREVIEW_DIR) || !safeFile(root, file)) throw new HttpError(404, 'NOT_FOUND', 'Esa vista previa no existe.');
+    return { root, file };
   }
 
   /** Fichero de una pieza ya hecha. */
@@ -276,6 +297,12 @@ export class VideoService {
     }
     // Cancelar un «rehacer» no estropea una serie que ya estaba entera: se queda como estaba.
     const whole = project.rehacer !== null && project.piezas.every((p) => p.salida !== null);
+    // Cancelar el cambio de una escena deja la revisión como estaba.
+    if (project.rehacerEscena && !project.rehacerEscena.planificado && project.vista.length) {
+      const back = store.update(id, { estado: 'revision', progreso: 1, rehacerEscena: null, cola: null });
+      if (this.current?.id === id && this.current.root === store.root) this.current.abort.abort();
+      return back;
+    }
     const cancelled = store.update(id, whole ? { estado: 'completado', progreso: 1, rehacer: null, cola: null } : { estado: 'cancelado', cola: null });
     if (this.current?.id === id && this.current.root === store.root) this.current.abort.abort();
     return cancelled;
@@ -392,7 +419,8 @@ export class VideoService {
       };
       if (project.producto === 'video') {
         const output = await generate(job);
-        report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, output] });
+        if (output === null) report({ estado: 'revision', progreso: 1, cola: null });
+        else report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, output] });
       } else {
         await generateSeries(job);
         report({ estado: 'completado', progreso: 1, cola: null });

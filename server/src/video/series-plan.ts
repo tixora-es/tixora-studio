@@ -2,6 +2,7 @@
 import { formatIssues } from '@studio-local/engine/spec';
 import { z } from 'zod';
 import { dropNulls, strictify } from './json-schema.js';
+import { fromVoxelScene, voxelItemJsonSchema, voxelRules } from './voxel-plan.js';
 import { availableComponents, checkScenes, LOOK_RULES, maxScenes, sceneItemsJsonSchema, SceneSchema, type PlanContext } from './plan.js';
 import type { PieceKind, Role, SeriesType } from './product.js';
 
@@ -43,7 +44,7 @@ export function seriesJsonSchema(ctx: SeriesContext): Record<string, unknown> {
   const piece = z.toJSONSchema(z.object({ tipo: z.enum(['imagen', 'animacion']), resumen: z.string(), etiqueta: z.string().optional(), escenas: z.array(z.unknown()) }), {
     io: 'input',
   }) as { properties: Record<string, unknown> };
-  piece.properties.escenas = { type: 'array', items: sceneItemsJsonSchema(ctx) };
+  piece.properties.escenas = { type: 'array', items: ctx.voxel ? voxelItemJsonSchema() : sceneItemsJsonSchema(ctx) };
   (root.properties as Record<string, unknown>).piezas = { type: 'array', items: piece };
   return strictify(root) as Record<string, unknown>;
 }
@@ -58,15 +59,14 @@ export function seriesPrompt(ctx: SeriesContext, redo?: Redo): { system: string;
   const system = [
     `Eres guionista y director de arte. Planificas ${what} de una sola vez: coherente, con orden y sin repetir ideas.`,
     'Devuelves solo el plan en el JSON pedido, en el idioma del encargo.',
-    'Compón cada pieza con escenas de este catálogo:',
-    ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`),
+    ...(ctx.voxel ? voxelRules(ctx.voxel) : ['Compón cada pieza con escenas de este catálogo:', ...availableComponents(ctx).map((c) => `- ${c.id}: ${c.descripcion}`)]),
     'Reglas:',
     redo
       ? `- Devuelve en \`piezas\` UNA sola pieza: la nueva pieza ${redo.n} de ${ctx.total}.`
       : `- Exactamente ${ctx.total} piezas, en orden.`,
     `- ${format}`,
     `- Una imagen lleva una sola escena; un clip, entre 1 y ${clipScenes(ctx)}.`,
-    ...(ctx.roles.some(Boolean)
+    ...(!ctx.voxel && ctx.roles.some(Boolean)
       ? [
           `- Roles: ${ctx.roles.map((r, i) => `pieza ${i + 1} ${r ?? 'libre'}`).join(', ')}.`,
           `- La portada es el gancho y empieza con ${COVER.join(' o ')}.`,
@@ -75,7 +75,8 @@ export function seriesPrompt(ctx: SeriesContext, redo?: Redo): { system: string;
       : []),
     '- No escribas numeración de piezas ni «desliza»: lo añade la aplicación.',
     '- Textos en pantalla muy breves y legibles.',
-    ...LOOK_RULES,
+    ...(ctx.voxel ? [] : LOOK_RULES),
+    ...(ctx.voxel?.estilo === 'portada' ? ['- Cada portada lleva `etiqueta` (número y tema), `titular` con una o dos palabras en `destacadas` y `tarjeta`.'] : []),
     ...(ctx.design.producto.porTipo[ctx.type]?.bucle && !ctx.voice && ctx.format !== 'imagen'
       ? ['- Cada clip es un bucle que se repite: usa una sola escena que se entienda empezando en cualquier vuelta.']
       : []),
@@ -111,7 +112,11 @@ export type SeriesResult = { ok: true; plan: SeriesPlan } | { ok: false; errors:
 
 /** `positions`: números de las piezas que se esperan (todas, o la que se rehace). */
 export function parseSeries(raw: unknown, ctx: SeriesContext, positions: number[]): SeriesResult {
-  const parsed = Response.safeParse(dropNulls(raw));
+  const clean = dropNulls(raw) as { piezas?: { escenas?: unknown }[] } | null;
+  if (ctx.voxel && Array.isArray(clean?.piezas)) {
+    for (const p of clean.piezas) if (Array.isArray(p?.escenas)) p.escenas = p.escenas.map(fromVoxelScene);
+  }
+  const parsed = Response.safeParse(clean);
   if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error.issues).slice(0, 12) };
   const { titulo, piezas } = parsed.data;
   if (piezas.length !== positions.length) {
@@ -126,8 +131,8 @@ export function parseSeries(raw: unknown, ctx: SeriesContext, positions: number[
     const voice = ctx.voice && tipo === 'animacion';
     errors.push(...checkScenes(piece.escenas, ctx, voice).map((e) => `${at}.${e}`));
     const role = ctx.roles[positions[i]! - 1];
-    if (role === 'portada' && !COVER.includes(piece.escenas[0]!.componente)) errors.push(`${at}: la portada usa ${COVER.join(' o ')}`);
-    if (role === 'cierre' && !piece.escenas.some((s) => s.componente === 'cierre_cta')) errors.push(`${at}: el cierre usa cierre_cta`);
+    if (!ctx.voxel && role === 'portada' && !COVER.includes(piece.escenas[0]!.componente)) errors.push(`${at}: la portada usa ${COVER.join(' o ')}`);
+    if (!ctx.voxel && role === 'cierre' && !piece.escenas.some((s) => s.componente === 'cierre_cta')) errors.push(`${at}: el cierre usa cierre_cta`);
     const words = piece.escenas.reduce((n, s) => n + s.narracion.split(/\s+/).filter(Boolean).length, 0);
     if (voice && words > clipWords(ctx)) errors.push(`${at}: narración de ${words} palabras (máximo ${clipWords(ctx)})`);
     return { ...piece, tipo };

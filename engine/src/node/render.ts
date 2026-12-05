@@ -27,6 +27,7 @@ export interface RenderVideoOptions {
   signal?: AbortSignal;
   concurrency?: number;
   browserExecutable?: string | null;
+  graficos?: Graficos;
 }
 
 export interface RenderVideoResult {
@@ -41,6 +42,13 @@ export interface RenderVideoResult {
   muted: boolean;
   renderMs: number;
 }
+
+/** Renderizador WebGL de las escenas voxel. `software` funciona sin tarjeta gráfica. */
+export type Graficos = "software" | "gpu" | "swangle" | "swiftshader" | "angle" | "angle-egl" | "egl" | "vulkan";
+export const glDe = (graficos: Graficos = "software", plataforma: NodeJS.Platform = process.platform) =>
+  graficos === "software" ? ("swangle" as const) : graficos === "gpu" ? (plataforma === "linux" ? ("angle-egl" as const) : ("angle" as const)) : graficos;
+/** Solo los specs con 3D cambian las opciones de Chrome. */
+export const opcionesChrome = (spec: VideoSpec, graficos?: Graficos) => (spec.escenas.some((e) => e.componente === "escena_voxel") ? { gl: glDe(graficos) } : {});
 
 const hasAudio = (spec: VideoSpec): boolean => !spec.transparente && !!(spec.audio.voz || spec.audio.musica || spec.audio.efectos.length);
 
@@ -88,10 +96,11 @@ export const renderVideo = async (o: RenderVideoOptions): Promise<RenderVideoRes
   const { cancelSignal, cancel } = makeCancelSignal();
   const unlink = link(o.signal, cancel);
   const t0 = Date.now();
+  const chromiumOptions = opcionesChrome(spec, o.graficos);
   try {
-    const composition = await selectComposition({ serveUrl: o.bundleDir, id: COMPOSITION_ID, inputProps: { spec }, browserExecutable, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error" });
+    const composition = await selectComposition({ serveUrl: o.bundleDir, id: COMPOSITION_ID, inputProps: { spec }, browserExecutable, chromiumOptions, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error" });
     await renderMedia({
-      serveUrl: o.bundleDir, composition, inputProps: { spec }, outputLocation: o.outputPath,
+      serveUrl: o.bundleDir, composition, inputProps: { spec }, outputLocation: o.outputPath, chromiumOptions,
       codec: p.codec, scale: p.scale, pixelFormat: p.pixelFormat, imageFormat: p.imageFormat, proResProfile: p.proResProfile,
       ...(p.codec === "h264" ? { crf: p.crf, audioCodec: p.audioCodec } : {}),
       muted: p.muted, concurrency: o.concurrency ?? 2, browserExecutable, cancelSignal,
@@ -120,6 +129,7 @@ export interface RenderStillsOptions {
   scale?: number;
   signal?: AbortSignal;
   browserExecutable?: string | null;
+  graficos?: Graficos;
   /** Se llama tras cada still (0-based). */
   onStill?: (index: number) => void;
 }
@@ -128,7 +138,7 @@ export interface RenderStillsOptions {
 export const renderStillsAt = async (o: RenderStillsOptions): Promise<void> => {
   const spec = parseSpecOrThrow(o.spec);
   const browserExecutable = resolveBrowserExecutable(o.browserExecutable);
-  const browser = await openBrowser("chrome", { browserExecutable, chromiumOptions: {}, logLevel: "error" });
+  const browser = await openBrowser("chrome", { browserExecutable, chromiumOptions: opcionesChrome(spec, o.graficos), logLevel: "error" });
   try {
     const composition = await selectComposition({ serveUrl: o.bundleDir, id: COMPOSITION_ID, inputProps: { spec }, puppeteerInstance: browser, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error" });
     for (let i = 0; i < o.stills.length; i++) {
@@ -147,8 +157,8 @@ export const renderStillsAt = async (o: RenderStillsOptions): Promise<void> => {
   }
 };
 
-export interface RenderStillOptions { spec: VideoSpec; bundleDir: string; frame: number; outputPath: string; scale?: number; browserExecutable?: string | null; signal?: AbortSignal }
+export interface RenderStillOptions { spec: VideoSpec; bundleDir: string; frame: number; outputPath: string; scale?: number; browserExecutable?: string | null; signal?: AbortSignal; graficos?: Graficos }
 
 /** Un still PNG de un fotograma. */
 export const renderStillAt = (o: RenderStillOptions): Promise<void> =>
-  renderStillsAt({ spec: o.spec, bundleDir: o.bundleDir, stills: [{ frame: o.frame, outputPath: o.outputPath }], scale: o.scale, browserExecutable: o.browserExecutable, signal: o.signal });
+  renderStillsAt({ spec: o.spec, bundleDir: o.bundleDir, stills: [{ frame: o.frame, outputPath: o.outputPath }], scale: o.scale, browserExecutable: o.browserExecutable, signal: o.signal, graficos: o.graficos });

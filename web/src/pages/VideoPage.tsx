@@ -9,6 +9,7 @@ import { useObjectUrl } from '../lib/object-url';
 import { formatDate, isActive, PRODUCT_LABEL, projectTitle, STATE_LABEL } from '../lib/projects';
 import { useSetup } from '../lib/setup';
 import { SeriesView } from './SeriesView';
+import { ScenePreviews } from './ScenePreviews';
 
 /** «Diseño libre»: los colores propuestos y la opción de guardarlos como diseño de la carpeta. */
 function FreeDesign({ project }: { project: ProjectView }) {
@@ -153,6 +154,7 @@ export function VideoPage({ id }: { id: string }) {
       )}
       {p.estado === 'completado' && p.salidas.length > 0 && <Player project={p} />}
       {series && <SeriesView project={p} />}
+      {!series && p.vista.length > 0 && <ScenePreviews project={p} />}
       {(p.estado === 'error' || p.estado === 'cancelado') && (
         <>
           {p.estado === 'error'

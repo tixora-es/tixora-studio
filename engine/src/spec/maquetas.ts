@@ -133,6 +133,11 @@ export const eventosDe = (componente: string, props: Record<string, unknown>, du
     case "web_montandose": return [...reparto(largo("pasos"), "pop", 1.2, 0.8), fin("ding")];
     case "reloj_arena": return [];
     case "antes_despues": return [...reparto(largo("despues"), "tick", 0.6, 1), ...(props.resultado ? [fin("ding")] : [])];
+    // Un «pop» cuando aparece cada etiqueta.
+    case "escena_voxel": {
+      const etiquetas = (props.escena as { etiquetas?: { desde?: number }[] } | undefined)?.etiquetas ?? [];
+      return etiquetas.map((e): Evento => ({ tipo: "pop", enS: Math.round((e.desde ?? 0.2) * duracionS * 1000) / 1000 }));
+    }
     default: return [];
   }
 };

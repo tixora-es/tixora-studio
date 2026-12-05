@@ -15,6 +15,7 @@ import {
   type Job,
 } from './generate.js';
 import { pieceRole } from './product.js';
+import { VOXEL_MAX_TOKENS } from './voxel-plan.js';
 import { parseSeries, seriesJsonSchema, seriesPrompt, type Redo, type SeriesContext, type SeriesPlan } from './series-plan.js';
 import { writeAtomic, type Project } from './store.js';
 import { NarrationTooLongError, PipelineError } from './types.js';
@@ -42,7 +43,8 @@ function savedPlan(dir: string, ctx: SeriesContext): SeriesPlan | null {
 async function request(job: Job, project: Project, dir: string, ctx: SeriesContext, positions: number[], redo?: Redo) {
   job.report({ estado: 'planificando', progreso: project.piezas.filter((p) => p.salida).length / ctx.total });
   const { system, user } = seriesPrompt(ctx, redo);
-  return askPlan(job, { system, user, images: planImages(project, dir), schema: seriesJsonSchema(ctx) }, (raw) =>
+  const maxTokens = ctx.voxel ? VOXEL_MAX_TOKENS : undefined;
+  return askPlan(job, { system, user, images: planImages(project, dir), schema: seriesJsonSchema(ctx), maxTokens }, (raw) =>
     parseSeries(raw, ctx, positions),
   );
 }

@@ -3,6 +3,7 @@ import { ANIMACIONES_TEXTO, COMPONENTES_META } from "./componentes";
 import { EPS, duracionDeEscenas, duracionExtraFinalS, resolverTransicion } from "./tiempos";
 import { DICTADOS_NUMEROS } from "./numeros";
 import { HexColor, LocalUrl } from "./urls";
+import { ESTILOS_VOXEL } from "./voxel/schema";
 
 export const SPEC_VERSION = 1 as const;
 export const MAX_DURACION_S = 60;
@@ -413,6 +414,8 @@ const VideoSpecBase = z.object({
   inicio: InicioSchema.prefault({}),
   final: FinalSchema.prefault({}),
   serie: SerieSchema.optional(),
+  /** Ambiente de las escenas voxel. */
+  voxel: z.enum(ESTILOS_VOXEL).optional(),
   /** Bucle sin corte: las escenas ocupan un periodo que se repite tal cual. */
   bucle: z.object({ periodoS: z.number().min(2).max(30), repeticiones: z.number().int().min(1).max(12) }).optional(),
   /** Franja reservada para pistas y botones (px de diseño). */

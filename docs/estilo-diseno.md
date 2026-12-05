@@ -28,3 +28,12 @@ Todas las claves son opcionales: un diseño sin ellas sigue funcionando.
 - `franjaLibreY`: ahí van las pistas, botones y pegatinas.
 - Mecanismos de continuidad `desliza` (si menciona «pestaña») y `etiqueta…`: pestaña lateral y rótulo.
 - Sonidos de las maquetas: ficheros `pop`, `tick`, `ding` y `error` de `audio/`, por tipo o nombre.
+
+## Escenas voxel (3D de bloques)
+
+Un diseño es voxel si trae `estructura.voxel.estilo` o si su id o nombre contiene «voxel». Ambientes: `estudio_claro`, `estudio_oscuro`, `maqueta`, `presentador_movil`, `portada`. Los colores y las fuentes salen del diseño.
+
+- La IA inventa cada escena como datos (modelos de cajas, cilindros, esferas y tejados, con grupos, repetición y simetría; objetos de la biblioteca; cámara; animaciones; luces; etiquetas). Nunca ejecuta código.
+- Antes de montar se comprueban apoyo, solapes, límites, encuadre y texto legible; los errores vuelven a la IA (hasta 3 intentos).
+- En vídeos se enseña un fotograma por escena antes de grabar la voz y montar; cada escena se puede rehacer sola.
+- El titular en pantalla se oculta cuando hay subtítulos.
