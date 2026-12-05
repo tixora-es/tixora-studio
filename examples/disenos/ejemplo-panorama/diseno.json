@@ -1,0 +1,122 @@
+{
+  "esquema": "tixora-diseno/1",
+  "id": "ejemplo-panorama",
+  "nombre": "Ejemplo · Panorama",
+  "descripcion": "Carrusel panorámico ilustrado: todas las diapositivas son ventanas de un mismo lienzo.",
+  "formato": {
+    "ancho": 1080,
+    "alto": 1350,
+    "fps": 30,
+    "duracionFrames": 450,
+    "escala": 1
+  },
+  "producto": {
+    "esquema": "tixora-producto/1",
+    "tiposAdmitidos": [
+      "carrusel"
+    ],
+    "porTipo": {
+      "carrusel": {
+        "pieza": {
+          "admite": [
+            "animacion",
+            "imagen"
+          ],
+          "ancho": 1080,
+          "alto": 1350,
+          "aspecto": "",
+          "duracionS": 5
+        },
+        "zonasSeguras": {
+          "top": 90,
+          "bottom": 90,
+          "left": 90,
+          "right": 90
+        },
+        "piezas": {
+          "min": 2,
+          "max": 10,
+          "observado": {
+            "min": 2,
+            "max": 10
+          }
+        },
+        "roles": [],
+        "serie": null,
+        "continuidad": {
+          "mecanismos": [
+            {
+              "id": "panorama-partido",
+              "descripcion": "Un único lienzo partido en diapositivas",
+              "origen": "estimado"
+            }
+          ]
+        },
+        "voz": {
+          "presente": false,
+          "admitida": false,
+          "nota": ""
+        },
+        "salida": [
+          "mp4",
+          "png"
+        ],
+        "bucle": null,
+        "origen": "estimado",
+        "estimado": []
+      }
+    }
+  },
+  "zonasSeguras": {
+    "top": 90,
+    "bottom": 90,
+    "left": 90,
+    "right": 90
+  },
+  "tema": {
+    "colores": {
+      "fondo": "#f4efe6",
+      "secundario": "#e6dccb",
+      "acento": "#1f7a6d",
+      "acento2": "#e9a23b",
+      "texto": "#1d2b28"
+    },
+    "tipografias": {
+      "titulos": "Figtree",
+      "subtitulos": "Figtree",
+      "texto": "Figtree",
+      "etiqueta": "Figtree"
+    },
+    "fuentes": [
+      {
+        "familia": "Figtree",
+        "peso": 400,
+        "src": "fuentes/figtree-latin-400-normal.woff2"
+      },
+      {
+        "familia": "Figtree",
+        "peso": 600,
+        "src": "fuentes/figtree-latin-600-normal.woff2"
+      }
+    ],
+    "formas": {
+      "radio": "redondeado",
+      "boton": "solido",
+      "corchetes": false,
+      "esquinasL": false
+    }
+  },
+  "logo": {
+    "modo": "todas",
+    "variante": "simbolo",
+    "srcClaro": "marca/logo.svg",
+    "srcOscuro": "marca/logo-claro.svg",
+    "iconoClaro": "marca/logo.svg",
+    "iconoOscuro": "marca/logo-claro.svg",
+    "nombre": "Panorama"
+  },
+  "transicion": {
+    "activa": true,
+    "tipo": "deslizar"
+  }
+}

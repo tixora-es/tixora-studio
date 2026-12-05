@@ -17,9 +17,9 @@
 2. OpenAI escribe el guion como datos validados (nunca código) y ElevenLabs pone la voz, si la pides.
 3. El motor (Remotion) monta el vídeo en tu equipo con los colores, tipografías, logo y transiciones de tu diseño.
 
-![Fotogramas de dos vídeos hechos con los diseños de ejemplo](docs/img/fotogramas.png)
+![Fotogramas de dos vídeos: maquetas 2D (arriba) y escena voxel (abajo), con los diseños de ejemplo](docs/img/fotogramas.png)
 
-<sub>Capturas de este README tomadas con proveedores simulados (el guion es de prueba) y con diseños ficticios. El render es real.</sub>
+<sub>Capturas regeneradas con la versión actual, con proveedores simulados (los guiones son de prueba) y diseños ficticios de [`examples/`](examples/disenos). El render es real. Las rutas de tu carpeta se ven como `~/`. Las imágenes del editor y del diseño libre son de una versión anterior de la interfaz y no se han regenerado.</sub>
 
 ## Maquetas y estilo
 
@@ -27,11 +27,28 @@ Además de titulares, cifras y listas, el guion puede usar maquetas animadas (me
 
 ## Escenas voxel
 
-Los diseños voxel generan maquetas 3D de bloques inventadas para cada encargo, con vista previa por escena antes de montar y la opción de rehacer solo una. Funcionan sin tarjeta gráfica (render por software, bastante más lento que el 2D); en Ajustes puedes elegir usar la GPU. Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#escenas-voxel-3d-de-bloques).
+Los diseños voxel generan maquetas 3D de bloques inventadas para cada encargo (la IA las devuelve como datos, no como código). Antes de montar ves un fotograma por escena y puedes rehacer solo una. Funcionan sin tarjeta gráfica (render por software, bastante más lento que el 2D: un vídeo de 8 s puede tardar varios minutos); en Ajustes puedes elegir usar la GPU. Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#escenas-voxel-3d-de-bloques).
+
+| Vista previa antes de montar | Fotograma del vídeo |
+|---|---|
+| ![Vista previa de la escena voxel](docs/img/voxel-vista-previa.png) | ![Vídeo voxel terminado](docs/img/voxel-video.png) |
+
+<sub>Hecho con el diseño de ejemplo `ejemplo-bloques` y una escena de prueba escrita a mano. Lo que genere el modelo real no está verificado.</sub>
 
 ## Piezas especiales
 
-Carrusel panorámico ilustrado, clips 16:9 para cursos, vídeo de fondo propio y objetos 3D con fondo transparente (MOV y WebM). Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#piezas-especiales).
+- **Carrusel panorámico ilustrado:** todas las diapositivas son ventanas de un mismo paisaje dibujado, con objetos que cruzan de una a la siguiente.
+- **Clips 16:9 para cursos:** cortinilla de módulo, cartel de pausa y diagramas, desde 3 s.
+- **Vídeo de fondo opcional:** un MP4 o WebM tuyo (por ejemplo un fondo 3D pre-renderizado) en la carpeta del diseño. Si no está, el fondo es liso.
+- **Objetos 3D con fondo transparente:** MOV (ProRes 4444) y WebM (VP9) con canal alfa. También hay formato 1200×1200.
+
+| Panorama (3 diapositivas) | Clip 16:9 | Fondo transparente |
+|---|---|---|
+| ![Carrusel panorámico](docs/img/panorama.png) | ![Cartel de pausa](docs/img/clip-16-9.png) | ![Objetos con alfa](docs/img/alfa-pagina.png) |
+
+<sub>Diseños `ejemplo-panorama`, `ejemplo-curso` y `ejemplo-lumbre`; guiones de prueba. El vídeo de fondo no tiene captura: no se incluye ningún clip de ejemplo. Safari no muestra el alfa de VP9.</sub>
+
+Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#piezas-especiales).
 
 ## Requisitos
 
@@ -71,7 +88,7 @@ El registro del servidor es `servidor.log`, en la carpeta de configuración (ver
 | Sistema | Qué se ha probado |
 |---|---|
 | **Windows** | El autor ha confirmado la instalación (`npm run setup`) y la interfaz **de la versión anterior**, con `npm start` en primer plano. **No están probados** el arranque en segundo plano, `npm stop`, `npm run status` ni el banner. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
-| **macOS** | **Sin probar** |
+| **macOS** | **Sin probar** (solo por revisión del código: no usa shell ni rutas propias de Linux) |
 | **Linux** | Instalación, comandos y render probados durante el desarrollo, con OpenAI y ElevenLabs simulados. El navegador de render puede necesitar [bibliotecas del sistema](https://www.remotion.dev/docs/miscellaneous/linux-dependencies) |
 
 **La generación con las API reales de OpenAI y ElevenLabs no está probada en ningún sistema.**
@@ -110,7 +127,7 @@ MisDiseños/
     fuentes/  marca/  audio/  muestras/
 ```
 
-**Para probar con diseños:** copia las dos carpetas de [`examples/disenos/`](examples/disenos) dentro de tu carpeta. Son ficticias (una panadería y un club de astronomía inventados).
+**Para probar con diseños:** copia las carpetas de [`examples/disenos/`](examples/disenos) dentro de tu carpeta. Son ficticias: `ejemplo-lumbre` (panadería) y `ejemplo-orbita` (club de astronomía) para vídeos 9:16, `ejemplo-bloques` (escenas voxel), `ejemplo-panorama` (carrusel panorámico) y `ejemplo-curso` (clips 16:9, con vídeo de fondo opcional en `clip/fondo.mp4`).
 
 ![Galería de diseños](docs/img/disenos.png)
 
@@ -161,18 +178,19 @@ Se puede cambiar con `TIXORA_STUDIO_CONFIG_DIR`. El modelo de OpenAI, con `TIXOR
 
 ## Estado del proyecto
 
-Es una primera versión. Las pruebas usan proveedores simulados: **no se ha verificado ninguna generación con las API reales de OpenAI ni de ElevenLabs**, así que pueden aparecer errores al usar tus claves.
+Es una primera versión. Las pruebas usan proveedores simulados: **no se ha verificado ninguna generación con las API reales de OpenAI ni de ElevenLabs**, así que pueden aparecer errores al usar tus claves. Tampoco se ha probado la GPU en el render voxel.
 
 | | Estado |
 |---|---|
 | Vídeo de hasta 60 s con el formato del diseño | Implementado; render probado en Linux con guion simulado |
 | Voz y subtítulos | Implementado; probado solo con voz simulada, sin verificar con ElevenLabs |
 | Música del diseño y adjuntos | Implementado; probado con datos de prueba, sin verificar con las API reales |
-| Historias y carruseles (series de 1 a 10 con un solo guion, PNG y clips, numeración, rehacer una pieza, ZIP) | Implementado; probado con guion simulado y render real en Linux, sin verificar con las API reales. Fidelidad parcial al diseño |
-| Diseño libre, editor de diseños (crear, duplicar, editar, borrar), descripción con palabras y vista previa | Implementado; probado con IA simulada y render real en Linux, sin verificar con la API real |
-| Mayor fidelidad a cada diseño | Hoja de ruta |
-| Escenas voxel generadas por encargo | Hoja de ruta |
-| Especiales (panorama, curso, 3D pre-renderizado, objetos con transparencia) | Hoja de ruta |
+| Historias y carruseles (series de 1 a 10 con un solo guion, PNG y clips, numeración, rehacer una pieza, ZIP) | Implementado; probado con guion simulado y render real en Linux |
+| Diseño libre, editor de diseños, descripción con palabras y vista previa | Implementado; probado con IA simulada y render real en Linux |
+| Maquetas animadas, bucle sin corte y ajustes de estilo | Implementado; parte comprobada a ojo en Linux (no la ola letra a letra ni los sonidos). Las maquetas son genéricas, no copias de ningún original |
+| Escenas voxel generadas por encargo | Implementado; probado con cinco escenas escritas a mano, **no con un modelo real**. GPU sin probar. Las etiquetas pueden tapar texto y el contraste en estudio oscuro es bajo |
+| Carrusel panorámico, clips 16:9, fondo de vídeo, objetos con alfa | Implementado; render real en Linux con guion simulado. Panorama probado con 2 y 5 piezas, no con 10. El fondo de vídeo no se ha renderizado completo; sin vista previa antes de montar; la interfaz de estas piezas no tiene pruebas propias |
+| Instalación, arranque y parada en Windows y macOS | **Sin verificar.** Hay un flujo de [GitHub Actions](.github/workflows/ci.yml) para Ubuntu, Windows y macOS que aún no se ha ejecutado |
 
 ## Licencias
 
@@ -185,7 +203,10 @@ Es una primera versión. Las pruebas usan proveedores simulados: **no se ha veri
 ```
 npm run typecheck
 npm test
+npm run smoke   # con la app instalada: start, status, stop y una petición a la interfaz
 ```
+
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta `setup`, `typecheck`, `test` y `smoke` en Ubuntu, Windows y macOS. Está escrito pero **no se ha ejecutado todavía**.
 
 Prueba con render real: variable `STUDIO_TEST_RENDER=1` al ejecutar `npm test`. Para ver la salida completa de npm, añade `--loglevel=notice`.
 

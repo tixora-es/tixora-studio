@@ -1,0 +1,117 @@
+{
+  "esquema": "tixora-diseno/1",
+  "id": "ejemplo-curso",
+  "nombre": "Ejemplo · Curso",
+  "descripcion": "Clips 16:9 sueltos para un curso inventado (cortinillas, carteles de pausa y diagramas). Admite un vídeo de fondo opcional.",
+  "formato": {
+    "ancho": 1920,
+    "alto": 1080,
+    "fps": 30,
+    "duracionFrames": 450,
+    "escala": 1
+  },
+  "producto": {
+    "esquema": "tixora-producto/1",
+    "tiposAdmitidos": [
+      "video"
+    ],
+    "porTipo": {
+      "video": {
+        "pieza": {
+          "admite": [
+            "animacion"
+          ],
+          "ancho": 1920,
+          "alto": 1080,
+          "aspecto": ""
+        },
+        "zonasSeguras": {
+          "top": 60,
+          "bottom": 60,
+          "left": 100,
+          "right": 100
+        },
+        "piezas": {
+          "min": 1,
+          "max": 1,
+          "observado": {
+            "min": 1,
+            "max": 1
+          }
+        },
+        "roles": [],
+        "serie": null,
+        "continuidad": null,
+        "voz": {
+          "presente": false,
+          "admitida": false,
+          "nota": ""
+        },
+        "salida": [
+          "mp4"
+        ],
+        "bucle": null,
+        "origen": "estimado",
+        "estimado": []
+      }
+    }
+  },
+  "zonasSeguras": {
+    "top": 60,
+    "bottom": 60,
+    "left": 100,
+    "right": 100
+  },
+  "tema": {
+    "colores": {
+      "fondo": "#101826",
+      "secundario": "#1b2740",
+      "acento": "#4cc2ff",
+      "acento2": "#ffcc4d",
+      "texto": "#f2f6ff"
+    },
+    "tipografias": {
+      "titulos": "Figtree",
+      "subtitulos": "Figtree",
+      "texto": "Figtree",
+      "etiqueta": "Figtree"
+    },
+    "fuentes": [
+      {
+        "familia": "Figtree",
+        "peso": 400,
+        "src": "fuentes/figtree-latin-400-normal.woff2"
+      },
+      {
+        "familia": "Figtree",
+        "peso": 600,
+        "src": "fuentes/figtree-latin-600-normal.woff2"
+      }
+    ],
+    "formas": {
+      "radio": "redondeado",
+      "boton": "solido",
+      "corchetes": false,
+      "esquinasL": false
+    }
+  },
+  "logo": {
+    "modo": "todas",
+    "variante": "simbolo",
+    "srcClaro": "marca/logo.svg",
+    "srcOscuro": "marca/logo-claro.svg",
+    "iconoClaro": "marca/logo.svg",
+    "iconoOscuro": "marca/logo-claro.svg",
+    "nombre": "Curso"
+  },
+  "transicion": {
+    "activa": true,
+    "tipo": "deslizar"
+  },
+  "recursos": {
+    "clipFondo": {
+      "srcOpcional": "clip/fondo.mp4",
+      "duracionS": 6
+    }
+  }
+}
