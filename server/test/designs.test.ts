@@ -1,5 +1,5 @@
 // Fixtures sintéticos: ningún material real entra en el repositorio.
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -7,12 +7,13 @@ import { relativePathError } from '../src/design-files.js';
 import { loadDesign } from '../src/design.js';
 import { assertLocalPath } from '../src/folders.js';
 import { DesignLibrary } from '../src/library.js';
+import { realPathSync } from '../src/paths.js';
 import { MAX_SVG_INPUT, sanitizeSvg } from '../src/svg.js';
 
 let tmp: string;
 let root: string;
 beforeEach(() => {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-ds-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-ds-')));
   root = path.join(tmp, 'disenos');
   mkdirSync(root);
 });
@@ -222,5 +223,27 @@ describe('rutas de red en Windows (P1)', () => {
   it('admite rutas con unidad y no afecta a otros sistemas', () => {
     expect(() => assertLocalPath('C:\\Users\\u', 'win32')).not.toThrow();
     expect(() => assertLocalPath('//tmp/x', 'linux')).not.toThrow();
+  });
+});
+
+describe('raíz no canónica (regresión Windows: nombres cortos 8.3)', () => {
+  it('una carpeta de diseños dada por un enlace o ruta distinta de la real sigue cargando', async () => {
+    const real = path.join(tmp, 'real-root');
+    mkdirSync(path.join(real, 'ok'), { recursive: true });
+    writeFileSync(path.join(real, 'ok', 'diseno.json'), '{}');
+    const alias = path.join(tmp, 'alias-root');
+    try {
+      symlinkSync(real, alias, 'junction');
+    } catch {
+      return;
+    }
+    const { loadDesign } = await import('../src/design.js');
+    const loaded = await loadDesign(alias, 'ok');
+    expect(loaded.errors.join(' ')).not.toMatch(/enlace que sale/);
+  });
+
+  it('realPathSync devuelve la misma ruta que fs.promises.realpath', async () => {
+    const { realpath } = await import('node:fs/promises');
+    expect(realPathSync(tmp)).toBe(await realpath(tmp));
   });
 });

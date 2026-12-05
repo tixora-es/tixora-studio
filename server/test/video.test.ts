@@ -1,6 +1,7 @@
 // Pipeline con proveedores simulados: sin red ni créditos. Fixtures sintéticos en carpeta temporal.
+import { realPathSync } from '../src/paths.js';
 import { areaContenido, bandaSubtitulos, parseSpecOrThrow, type VideoSpec } from '@studio-local/engine/spec';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,7 +66,7 @@ function writeDesign(id = 'prueba', voiceAllowed = true) {
 }
 
 beforeEach(() => {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-video-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-video-')));
   designs = path.join(tmp, 'disenos');
   mkdirSync(designs);
   writeDesign();

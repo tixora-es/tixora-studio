@@ -1,5 +1,6 @@
 // Editor de diseños y «diseño libre» con proveedores simulados: sin red ni créditos.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { realPathSync } from '../src/paths.js';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -23,7 +24,7 @@ let secrets: SecretStore;
 const running: { server: http.Server; videos: VideoService }[] = [];
 
 beforeEach(() => {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-editor-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-editor-')));
   designs = path.join(tmp, 'disenos');
   mkdirSync(designs);
   config = new ConfigStore(path.join(tmp, 'config'));

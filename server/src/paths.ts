@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+import { realpath } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -23,3 +25,11 @@ export function isInside(parent: string, child: string): boolean {
   const rel = path.relative(fold(parent), fold(child));
   return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
+
+/**
+ * Ruta canónica. Usar SIEMPRE estas dos (nunca `realpathSync` a secas): en Windows la versión JS de
+ * `fs.realpathSync` no expande los nombres cortos 8.3 (RUNNER~1) y la nativa sí, así que comparar una con otra
+ * hacía que una carpeta propia pareciera «un enlace que sale».
+ */
+export const realPath = (p: string): Promise<string> => realpath(p);
+export const realPathSync = (p: string): string => realpathSync.native(p);

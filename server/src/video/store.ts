@@ -1,10 +1,10 @@
 // Proyectos en `<carpeta>/_proyectos/<id>/`. La carpeta elegida es la base de datos: escritura atómica, sin índice.
 import { randomBytes } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import { HttpError } from '../http-error.js';
-import { isInside } from '../paths.js';
+import { isInside, realPathSync } from '../paths.js';
 
 export const PROJECTS_DIR = '_proyectos';
 export const PROJECT_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
@@ -99,8 +99,8 @@ export function safeDir(parent: string, name: string, create = false): string | 
   if (create) mkdirSync(dir, { recursive: true });
   try {
     if (!lstatSync(dir).isDirectory()) return null;
-    const real = realpathSync(dir);
-    return isInside(realpathSync(parent), real) ? real : null;
+    const real = realPathSync(dir);
+    return isInside(realPathSync(parent), real) ? real : null;
   } catch {
     return null;
   }
@@ -110,7 +110,7 @@ export function safeDir(parent: string, name: string, create = false): string | 
 export function safeFile(dir: string, ...parts: string[]): string | null {
   const file = path.join(dir, ...parts);
   try {
-    return lstatSync(file).isFile() && isInside(dir, realpathSync(file)) ? file : null;
+    return lstatSync(file).isFile() && isInside(dir, realPathSync(file)) ? file : null;
   } catch {
     return null;
   }

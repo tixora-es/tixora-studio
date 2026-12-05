@@ -42,7 +42,8 @@ async function designFolders(root: string): Promise<string[]> {
 }
 
 /** La carpeta elegida o, si se descomprimió el ZIP entero en ella, su subcarpeta `disenos`. */
-async function locate(designsDir: string): Promise<{ root: string; folders: string[] }> {
+async function locate(chosen: string): Promise<{ root: string; folders: string[] }> {
+  const designsDir = await realpath(chosen).catch(() => chosen);
   const folders = await designFolders(designsDir);
   if (folders.length === 0) {
     const nested = await realpath(path.join(designsDir, 'disenos')).catch(() => null);

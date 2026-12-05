@@ -1,6 +1,7 @@
 // Panorama, clips 16:9, vídeo de fondo y salida con alfa, con proveedores simulados.
+import { realPathSync } from '../src/paths.js';
 import { type VideoSpec } from '@studio-local/engine/spec';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -42,7 +43,7 @@ function writeDesign(id: string, ancho: number, alto: number, extra: object = {}
 }
 
 beforeEach(() => {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-especiales-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-especiales-')));
   designs = path.join(tmp, 'disenos');
   mkdirSync(designs);
   writeDesign('pano', 1080, 1350, {}, true);

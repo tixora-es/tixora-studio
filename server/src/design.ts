@@ -193,8 +193,10 @@ async function load(root: string, folder: string): Promise<LoadedDesign> {
   const result: LoadedDesign = { folder, dir: null, design: null, errors: [], samples: [] };
   const fail = (...errors: string[]) => ({ ...result, errors: limit(errors) });
 
+  // La raíz se canoniza igual que la carpeta: no se fía de que quien llama ya lo haya hecho.
+  const realRoot = await realpath(root).catch(() => null);
   const dir = await realpath(path.join(root, folder)).catch(() => null);
-  if (!dir || !isInside(root, dir)) return fail('La carpeta es un enlace que sale de la carpeta de diseños.');
+  if (!realRoot || !dir || !isInside(realRoot, dir)) return fail('La carpeta es un enlace que sale de la carpeta de diseños.');
   result.dir = dir;
 
   let raw: Json;

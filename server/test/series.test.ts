@@ -1,6 +1,7 @@
 // Historias y carruseles con proveedores simulados: sin red ni créditos.
+import { realPathSync } from '../src/paths.js';
 import { type VideoSpec } from '@studio-local/engine/spec';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -47,7 +48,7 @@ function writeDesign() {
 }
 
 beforeEach(() => {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-series-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-series-')));
   designs = path.join(tmp, 'disenos');
   mkdirSync(designs);
   writeDesign();

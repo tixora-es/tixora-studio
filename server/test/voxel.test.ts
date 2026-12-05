@@ -1,6 +1,7 @@
 // Escenas voxel como datos: esquema, validación geométrica, guion, vista previa y rehacer. Proveedores simulados.
+import { realPathSync } from '../src/paths.js';
 import { ESTILOS_VOXEL, montar, EscenaVoxelSchema, validarEscena, validateSpec, type VideoSpec } from '@studio-local/engine/spec';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -181,7 +182,7 @@ afterEach(async () => {
 });
 
 async function launch() {
-  tmp = realpathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-voxel-')));
+  tmp = realPathSync(mkdtempSync(path.join(os.tmpdir(), 'studio-voxel-')));
   const designs = path.join(tmp, 'disenos');
   mkdirSync(path.join(designs, 'mi-voxel-claro'), { recursive: true });
   writeFileSync(path.join(designs, 'mi-voxel-claro', 'diseno.json'), JSON.stringify(raw()));
