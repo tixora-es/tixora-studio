@@ -44,6 +44,7 @@ export function ScenePreviews({ project }: { project: ProjectView }) {
   return (
     <section aria-label="Vista previa de las escenas">
       <h2 className="ct-form-title">Escenas</h2>
+      {project.estado === 'revision' && project.error && <ErrorBox title="Se conserva la escena anterior" error={project.error} />}
       {project.estado === 'revision' && (
         <>
           <p className="st-help">Revisa los fotogramas. Aún no se ha grabado la voz ni montado el vídeo.</p>

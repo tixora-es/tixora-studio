@@ -96,7 +96,7 @@ export async function askPlan<T>(
     job.signal.throwIfAborted();
     const result = parse(raw);
     if (result.ok) return result.plan;
-    errors = result.errors;
+    errors = result.errors.slice(0, 12);
   }
   throw new PipelineError(`La IA no ha dado un guion válido: ${errors.slice(0, 3).join('; ').slice(0, 300)}`);
 }

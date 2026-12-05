@@ -97,6 +97,7 @@ export function voxelRules(ctx: VoxelContext): string[] {
     'Animaciones: aparecer, flotar, girar, saltar, latir, mover (con `hacia`). `desde` es la fracción (0-1) de la escena.',
     '',
     'CÁMARA. Planos con `desde` (el primero en 0), `mirar` (ids; vacío = todo), `giro` (-55..55), `altura` (grados) y `zoom`. La distancia se calcula sola.',
+    'Ningún objeto puede quedar tapado por otro: en algún plano debe verse más de la mitad de cada uno (lo alto detrás, lo bajo delante).',
     'Cada objeto debe verse entero en algún plano y cada texto de pantalla leerse (dale un plano propio si es pequeño).',
     'ETIQUETAS: hasta 4, texto corto, ancladas a un objeto que se vea en ese momento. `conexiones`: haces entre dos objetos. `luces.acentos`: luz de color junto a un objeto.',
     '',

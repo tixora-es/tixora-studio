@@ -433,7 +433,14 @@ export class VideoService {
       }
       const known = error instanceof PipelineError || error instanceof HttpError;
       if (!known) console.error('Error al generar:', error instanceof Error ? error.message.slice(0, 300) : 'desconocido');
-      store.update(id, { estado: 'error', cola: null, error: known ? error.message : 'Ha fallado la generación.' });
+      const message = known ? error.message : 'Ha fallado la generación.';
+      // Si falla el cambio de una escena, se descarta y las ya revisadas siguen disponibles para montar.
+      const current = store.read(id);
+      if (current.rehacerEscena && !current.rehacerEscena.planificado && current.vista.length) {
+        store.update(id, { estado: 'revision', progreso: 1, cola: null, rehacerEscena: null, error: `No se ha podido rehacer la escena ${current.rehacerEscena.n}: ${message}` });
+        return;
+      }
+      store.update(id, { estado: 'error', cola: null, error: message });
     } finally {
       this.current = null;
     }

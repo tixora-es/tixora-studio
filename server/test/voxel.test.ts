@@ -61,7 +61,7 @@ describe('datos de escena', () => {
     escena.modelos.push({ id: 'suelto', partes: [{ tipo: 'caja', pos: { x: 0, y: 0, z: 0 }, tam: { x: 2, y: 2, z: 2 }, color: 'rojo' }, { tipo: 'caja', pos: { x: 0, y: 9, z: 0 }, tam: { x: 2, y: 2, z: 2 }, color: 'rojo' }] });
     escena.objetos.push(
       { id: 'a', modelo: 'suelto', x: 30, z: 0 },
-      { id: 'b', modelo: 'persona', x: 9, z: 0 },
+      { id: 'b', modelo: 'persona', x: 7, z: 5 },
       { id: 'c', modelo: 'persona', x: -30, z: 10, y: 6 },
       { id: 'd', modelo: 'cohete', x: 0, z: 20 },
     );
@@ -78,11 +78,40 @@ describe('datos de escena', () => {
     tiny.objetos.at(-1).lineas = ['un texto muy largo', 'y otro más largo'];
     expect(validarEscena(tiny, lienzo).join()).toMatch(/texto ilegible en aviso/);
     const hidden = scene('gimnasio').escena as any;
-    Object.assign(hidden.objetos.find((o: any) => o.id === 'balon1'), { x: 13, z: 9 });
+    Object.assign(hidden.objetos.find((o: any) => o.id === 'balon1'), { x: 14, z: 6, escala: 1 });
     expect(validarEscena(hidden, lienzo).join()).toMatch(/texto tapado en app/);
     const cut = scene().escena as any;
     cut.camara = [{ desde: 0, mirar: ['diente1'], zoom: 1.35 }];
     expect(validarEscena(cut, lienzo).join()).toMatch(/no se ve entero|queda fuera/);
+  });
+
+  it.each(['estudio_claro', 'portada'] as const)('señala un objeto tapado por otro (%s)', (estilo) => {
+    const wall = (z: number) => ({
+      modelos: [{ id: 'muro', partes: [{ tipo: 'caja', pos: { x: -8, y: 0, z: 0 }, tam: { x: 16, y: 20, z: 2 }, color: 'gris' }] }],
+      objetos: [
+        { id: 'muro1', modelo: 'muro', x: 0, z: 4 },
+        { id: 'tapado', modelo: 'persona', x: 0, z },
+        { id: 'otro', modelo: 'planta', x: 16, z: 4 },
+      ],
+      camara: [{ desde: 0, mirar: [], giro: 0, altura: 10 }],
+    });
+    expect(validarEscena(wall(-4), { ...lienzo, estilo }).join()).toMatch(/oclusión: muro1 tapa el \d+ % de tapado/);
+    expect(validarEscena(wall(12), { ...lienzo, estilo }).join()).not.toMatch(/oclusión: .* de tapado/);
+    // Basta con un plano en el que se vea.
+    const two = wall(-4);
+    two.objetos[1]!.x = -11;
+    two.camara = [{ desde: 0, mirar: [], giro: -45, altura: 10 }, { desde: 0.5, mirar: [], giro: 45, altura: 10 }];
+    expect(validarEscena(two, { ...lienzo, estilo }).join()).not.toMatch(/de tapado/);
+  });
+
+  it('una escena desmesurada se rechaza enseguida y con pocos errores', () => {
+    const objetos = Array.from({ length: 24 }, (_, i) => ({ id: `o${i}`, modelo: 'bloque', x: 0, z: 0, escala: 2.5 }));
+    const modelos = [{ id: 'bloque', partes: [{ tipo: 'caja', pos: { x: 0, y: 0, z: 0 }, tam: { x: 22, y: 22, z: 22 }, color: 'rojo' }] }];
+    const started = Date.now();
+    const errors = validarEscena({ modelos, objetos, camara: [{ desde: 0 }] }, lienzo);
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(errors.length).toBeLessThanOrEqual(12);
+    expect(errors[0]).toMatch(/bloques visibles/);
   });
 
   it('acota el trabajo ante datos desmesurados', () => {
@@ -233,6 +262,20 @@ describe('vista previa y rehacer', () => {
     expect((await get()).salidas).toEqual(['video-v1.mp4', 'video-v2.mp4']);
     expect(app.voice.speak).toHaveBeenCalledTimes(1);
     expect(existsSync(path.join(app.designs, '_proyectos', id, 'salidas', 'video-v1.mp4'))).toBe(true);
+  });
+
+  it('si rehacer falla, se descarta el cambio y se puede montar lo revisado', async () => {
+    const app = await launch();
+    const id = (await app.call('POST', '/projects', { encargo: 'Un vídeo de prueba', diseno: 'mi-voxel-claro' })).json.id as string;
+    await app.call('POST', `/projects/${id}/generate`);
+    app.planner.plan.mockResolvedValue({ escenas: [] });
+    await app.call('POST', `/projects/${id}/scenes/2/redo`, {});
+    const project = (await app.call('GET', `/projects/${id}`)).json;
+    expect(project).toMatchObject({ estado: 'revision', rehacerEscena: null, error: expect.stringMatching(/No se ha podido rehacer la escena 2/) });
+    expect(project.vista).toHaveLength(2);
+    await app.call('POST', `/projects/${id}/approve`);
+    expect((await app.call('GET', `/projects/${id}`)).json).toMatchObject({ estado: 'completado', error: null });
+    expect(app.rendered[0]!.escenas).toHaveLength(2);
   });
 
   it('guarda cómo dibujar el 3D', async () => {

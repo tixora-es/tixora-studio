@@ -94,16 +94,68 @@ function tapado(c: Colocado, otros: Colocado[], pose: Pose3): { parte: number; p
   return { parte: n / 25, por: [...por] };
 }
 
+const MAX_ERRORES = 12;
+const MUESTRAS = 90;
+/** Parte máxima de un objeto que otros pueden tapar en el plano en que mejor se ve. */
+const MAX_TAPADO = 0.45;
+const clave = (x: number, y: number, z: number) => `${Math.floor(x)},${Math.floor(y)},${Math.floor(z)}`;
+
+/**
+ * Parte de un objeto que los demás tapan: desde una muestra de sus bloques se avanza hacia la cámara por las celdas
+ * ocupadas. Lo que el propio objeto ya esconde no cuenta, ni lo que apoya en él o le sirve de apoyo.
+ */
+function oculto(c: Colocado, duenos: Map<string, string[]>, apoyo: Set<string>, pose: Pose3): { parte: number; por: string[] } {
+  const bloques = superficie(c.modelo.bloques);
+  const paso = Math.max(1, bloques.length / MUESTRAS);
+  const camara = posicionCamara(pose);
+  const quien = new Map<string, number>();
+  let vistas = 0, tapadas = 0;
+  for (let i = 0; i < bloques.length; i += paso) {
+    const b = bloques[Math.floor(i)]!;
+    const p = alMundo(c.objeto, c.base, [b.x + 0.5, b.y + 0.5, b.z + 0.5]);
+    const d = camara.map((v, j) => v - p[j]!) as V3;
+    const largo = Math.hypot(...d);
+    let primero: string | null = null;
+    // 120 unidades cubren de sobra la escena (x, z entre -40 y 40).
+    for (let t = c.objeto.escala + 0.4; t < Math.min(largo, 120); t += 0.7) {
+      const ids = duenos.get(clave(p[0] + (d[0] / largo) * t, p[1] + (d[1] / largo) * t, p[2] + (d[2] / largo) * t));
+      primero = ids?.find((id) => !apoyo.has(id)) ?? null;
+      if (primero) break;
+    }
+    if (primero === c.objeto.id) continue;
+    vistas++;
+    if (primero) {
+      tapadas++;
+      quien.set(primero, (quien.get(primero) ?? 0) + 1);
+    }
+  }
+  return { parte: vistas ? tapadas / vistas : 0, por: [...quien].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([id]) => id) };
+}
+
 /** Tamaño de letra (unidades del modelo) del texto de una cara. */
 export const letraDeCara = (cara: Cara, lineas: string[]) =>
   Math.min((cara.h / Math.max(3, lineas.length + 0.5)) * 0.62, (cara.w * 0.9) / (Math.max(...lineas.map((l) => l.length), 1) * 0.56));
 
 export function validarGeometria(escena: EscenaVoxel, lienzo: Lienzo): string[] {
+  return comprobar(escena, lienzo).slice(0, MAX_ERRORES);
+}
+
+function comprobar(escena: EscenaVoxel, lienzo: Lienzo): string[] {
   const { colocados, errores } = montar(escena);
   const porId = new Map(colocados.map((c) => [c.objeto.id, c]));
   const existe = (id: string, donde: string) => {
     if (!escena.objetos.some((o) => o.id === id)) errores.push(`${donde}: no hay ningún objeto «${id}»`);
   };
+
+  // Antes de nada: una escena desmesurada no se analiza (costaría segundos).
+  const visibles = new Map<string, number>();
+  let bloques = 0;
+  for (const c of colocados) {
+    const id = Object.hasOwn(LIBRERIA, c.objeto.modelo) ? c.objeto.id : `modelo:${c.objeto.modelo}`;
+    if (!visibles.has(id)) visibles.set(id, superficie(c.modelo.bloques).length);
+    bloques += visibles.get(id)!;
+  }
+  if (bloques > LIMITES.bloques) return [`la escena tiene ${bloques} bloques visibles (máximo ${LIMITES.bloques}): quita o reduce objetos`, ...errores];
 
   // Modelos nuevos: sin piezas en el aire.
   for (const m of escena.modelos) {
@@ -115,11 +167,9 @@ export function validarGeometria(escena: EscenaVoxel, lienzo: Lienzo): string[] 
     if (usado.local.max.some((v, i) => v - usado.local.min[i]! > 48)) errores.push(`modelos.${m.id}: mide más de 48 bloques`);
   }
 
-  let bloques = 0;
   for (const c of colocados) {
     const o = c.objeto;
     const lib = Object.hasOwn(LIBRERIA, o.modelo) ? LIBRERIA[o.modelo as LibreriaId] : undefined;
-    bloques += superficie(c.modelo.bloques).length;
     if (o.flota && lib && !lib.flota) errores.push(`objetos.${o.id}: ${o.modelo} no puede flotar`);
     if (!o.flota && o.y > 0) errores.push(`objetos.${o.id}: y=${o.y} lo deja en el aire; usa y=0, «sobre» o «flota»`);
     if (o.flota && o.sobre) errores.push(`objetos.${o.id}: «flota» y «sobre» a la vez`);
@@ -130,7 +180,6 @@ export function validarGeometria(escena: EscenaVoxel, lienzo: Lienzo): string[] 
     if (o.lineas?.length && !lib?.texto) errores.push(`objetos.${o.id}.lineas: solo admiten texto pantalla, movil, panel y documento`);
     if (o.animaciones.some((a) => a.tipo === "mover" && !a.hacia)) errores.push(`objetos.${o.id}: la animación «mover» necesita «hacia»`);
   }
-  if (bloques > LIMITES.bloques) errores.push(`la escena tiene ${bloques} bloques visibles (máximo ${LIMITES.bloques}): quita o reduce objetos`);
   const flotando = colocados.filter((c) => c.objeto.flota && c.base[1] > 0).length;
   if (flotando > 4) errores.push(`demasiados objetos flotando (${flotando}, máximo 4)`);
 
@@ -163,7 +212,16 @@ export function validarGeometria(escena: EscenaVoxel, lienzo: Lienzo): string[] 
   const planos = planosOrdenados(escena);
   const poses = planos.map((p) => encuadrar(p, colocados, zona, aspecto));
   if (planos[0]!.desde > 0.001) errores.push("camara: el primer plano debe empezar en desde = 0");
+  const duenos = new Map<string, string[]>();
+  colocados.forEach((c, i) => {
+    for (const k of celdas[i]!) duenos.set(k, [...(duenos.get(k) ?? []), c.objeto.id]);
+  });
   for (const c of colocados) {
+    const enCuadro = poses.filter((p) => enPlano(c, p, zona, aspecto).visible >= 0.65);
+    const apoyo = new Set(colocados.filter((x) => x !== c && apoyados(c, x)).map((x) => x.objeto.id));
+    const tapados = enCuadro.map((p) => oculto(c, duenos, apoyo, p)).sort((a, b) => a.parte - b.parte);
+    if (tapados.length && tapados[0]!.parte > MAX_TAPADO)
+      errores.push(`oclusión: ${tapados[0]!.por.join(", ")} tapa el ${Math.round(tapados[0]!.parte * 100)} % de ${c.objeto.id}; sepáralos, adelanta ${c.objeto.id} o cambia el giro o la altura de la cámara`);
     const vistas = poses.map((p) => enPlano(c, p, zona, aspecto)).filter((v) => v.visible >= 0.65);
     if (!vistas.length) errores.push(`encuadre: ${c.objeto.id} no se ve entero en ningún plano; añade un plano general (mirar: [])`);
     else if (Math.max(...vistas.map((v) => v.tamano)) < 0.045) errores.push(`encuadre: ${c.objeto.id} se ve diminuto; acerca los objetos entre sí o dale un plano propio`);
