@@ -102,13 +102,13 @@ MisDiseños/
 
 ### 3. Crea
 
-Describe el vídeo, elige diseño, duración (máximo 60 s), voz y opciones, y genera. Puedes seguir el progreso, cancelar, reintentar, reproducir y descargar.
+Elige el producto (vídeo, historias o carrusel), describe lo que quieres, elige diseño y opciones, y genera. Un vídeo dura hasta 60 s; las historias son de 1 a 10 piezas; los carruseles, de 5 a 10 (los diseños actuales piden al menos 5 o 6), en PNG, en clips o mezclados. Puedes seguir el progreso, cancelar, reintentar, reproducir y descargar; en las series, una pieza suelta o todo en un ZIP, y rehacer una sola pieza sin repetir las demás.
 
 | Crear | Resultado |
 |---|---|
 | ![Formulario de creación](docs/img/crear.png) | ![Vídeo terminado](docs/img/video.png) |
 
-Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/`. La cola genera un vídeo cada vez.
+Cada proyecto queda en `<carpeta de diseños>/_proyectos/<id>/`. La cola genera un trabajo cada vez. Las historias admiten voz (apagada por defecto); los carruseles no llevan audio.
 
 ## Seguridad
 
@@ -136,7 +136,7 @@ Es una primera versión. Las pruebas usan proveedores simulados: **no se ha veri
 | Vídeo de hasta 60 s con el formato del diseño | Implementado; render probado en Linux con guion simulado |
 | Voz y subtítulos | Implementado; probado solo con voz simulada, sin verificar con ElevenLabs |
 | Música del diseño y adjuntos | Implementado; probado con datos de prueba, sin verificar con las API reales |
-| Historias (series) y carruseles | Hoja de ruta |
+| Historias y carruseles (series de 1 a 10 con un solo guion, PNG y clips, numeración, rehacer una pieza, ZIP) | Implementado; probado con guion simulado y render real en Linux, sin verificar con las API reales. Fidelidad parcial al diseño |
 | Mayor fidelidad a cada diseño | Hoja de ruta |
 | Escenas voxel generadas por encargo | Hoja de ruta |
 | Especiales (panorama, curso, 3D pre-renderizado, objetos con transparencia) | Hoja de ruta |
@@ -164,7 +164,8 @@ Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (
 | Ruta (`/api`) | Qué hace |
 |---|---|
 | `GET /voices` | Voces de tu cuenta de ElevenLabs |
-| `POST /projects` | `{ encargo, diseno, duracionS?, voz?: { id }, musica?, subtitulos? }` |
+| `POST /projects` | `{ encargo, diseno, duracionS?, voz?: { id }, musica?, subtitulos?, producto?: video\|historia\|carrusel, piezas?, formato?: imagen\|animacion\|mixto, numeracion? }` |
+| `POST /projects/:id/pieces/:n/redo` · `GET …/pieces/:n/file` · `GET …/zip` | Rehacer, descargar una pieza o todo en ZIP |
 | `PUT /projects/:id/attachments?name=` | Adjunto binario (png, jpg, webp, mp4, webm, txt, md, csv) |
 | `POST /projects/:id/generate` · `/cancel` · `/retry` | Generar, cancelar, reintentar |
 | `DELETE /projects/:id` | Borrar un borrador |
