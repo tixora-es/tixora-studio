@@ -18,7 +18,8 @@
     "status": "node scripts/status.mjs",
     "build": "npm run build -w engine && npm run build -w server && npm run build -w web",
     "typecheck": "npm run build -w engine && npm run typecheck -w engine && npm run typecheck -w server && npm run typecheck -w web",
-    "test": "npm run build -w engine && npm run test -w server && npm run test -w web"
+    "test": "npm run build -w engine && npm run test -w server && npm run test -w web",
+    "smoke": "node scripts/ci-smoke.mjs"
   },
   "overrides": {
     "@remotion/renderer": {

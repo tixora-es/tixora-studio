@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+
+      # Es el comando que ejecuta un usuario: npm ci, compilación y descarga del navegador de render.
+      - name: Instalación (npm run setup)
+        run: npm run setup
+
+      - name: Registro de instalación si falla
+        if: failure()
+        run: node -e "process.stdout.write(require('node:fs').readFileSync('logs/setup.log','utf8').slice(-6000))"
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm test
+
+      # Usa una carpeta de configuración temporal (no toca ninguna real).
+      # start, segundo start, status, petición HTTP a la interfaz, stop y status (scripts/ci-smoke.mjs).
+      - name: Arranque, estado y parada
+        run: npm run smoke
