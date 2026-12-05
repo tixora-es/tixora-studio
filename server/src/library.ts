@@ -8,6 +8,7 @@ import { checkDesignsDir } from './folders.js';
 import { HttpError } from './http-error.js';
 import { isInside } from './paths.js';
 import { sanitizeSvg, SvgError } from './svg.js';
+import { freeDefaultDesign, FREE_DESIGN } from './video/free-design.js';
 import { SERIES_TYPES, seriesOptions } from './video/product.js';
 
 const MAX_DESIGNS = 200;
@@ -47,6 +48,10 @@ async function locate(designsDir: string): Promise<{ root: string; folders: stri
   return { root: designsDir, folders };
 }
 
+export function summaryOf(loaded: LoadedDesign): DesignSummary {
+  return summary(loaded);
+}
+
 function summary({ folder, design, errors, samples }: LoadedDesign): DesignSummary {
   if (!design) return { folder, ok: false, errors, samples };
   const { nombre, descripcion, formato, producto, tema } = design;
@@ -72,6 +77,19 @@ function summary({ folder, design, errors, samples }: LoadedDesign): DesignSumma
         }),
       ),
     },
+  };
+}
+
+const FREE_TEXT = 'La IA propone colores, tipografía y composición según tu encargo. Después puedes guardarlo como diseño.';
+
+/** La opción «diseño libre»: siempre disponible, con los límites del diseño neutro de cada producto. */
+export function freeSummary(): DesignSummary {
+  const base = summary({ folder: FREE_DESIGN, dir: null, design: freeDefaultDesign('video'), errors: [], samples: [] });
+  const carrusel = seriesOptions(freeDefaultDesign('carrusel'), 'carrusel');
+  const info = base.info!;
+  return {
+    ...base,
+    info: { ...info, nombre: 'Diseño libre', descripcion: FREE_TEXT, series: { ...info.series, ...(carrusel ? { carrusel } : {}) } },
   };
 }
 
@@ -103,7 +121,37 @@ export class DesignLibrary {
     const { root, folders } = await locate(await this.root());
     const designs: DesignSummary[] = [];
     for (const folder of folders) designs.push(summary(await loadDesign(root, folder)));
-    return { designs };
+    return { designs, libre: freeSummary() };
+  }
+
+  /** Dónde se crean los diseños nuevos: la carpeta elegida o, si los diseños están en `disenos/`, esa. */
+  async designsRoot(): Promise<string> {
+    return (await locate(await this.root())).root;
+  }
+
+  /** Carpeta real de un diseño del listado (válido o no). */
+  async folderDir(folder: string): Promise<{ root: string; dir: string }> {
+    const { root, folders } = await locate(await this.root());
+    const dir = folders.includes(folder) ? await realpath(path.join(root, folder)).catch(() => null) : null;
+    if (!dir || !isInside(root, dir)) throw new HttpError(404, 'NOT_FOUND', 'Diseño no encontrado.');
+    return { root, dir };
+  }
+
+  /** Fichero de fuentes o marca de un diseño (para la vista previa del editor). */
+  async asset(folder: string, relative: unknown): Promise<{ type: string; body: Buffer }> {
+    const notFound = new HttpError(404, 'NOT_FOUND', 'Fichero no encontrado.');
+    if (typeof relative !== 'string' || !/^(fuentes|marca|muestras)\//.test(relative)) throw notFound;
+    const { dir } = await this.folderDir(folder);
+    const ext = path.extname(relative).toLowerCase();
+    if (ext in IMAGE_TYPES) return this.image(folder, relative);
+    const FONTS: Record<string, string> = { '.woff2': 'font/woff2', '.woff': 'font/woff', '.ttf': 'font/ttf', '.otf': 'font/otf' };
+    if (!relative.startsWith('fuentes/') || !(ext in FONTS)) throw notFound;
+    try {
+      return { type: FONTS[ext]!, body: await readDesignFile(dir, relative, 'fuente') };
+    } catch (error) {
+      if (error instanceof DesignFileError) throw notFound;
+      throw error;
+    }
   }
 
   /** Imagen de un diseño (muestras y marca). Los SVG salen siempre saneados. */

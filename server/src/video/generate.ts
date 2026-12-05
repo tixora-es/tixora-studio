@@ -7,7 +7,7 @@ import { readDesignFile, resolveDesignFile, type FileKind } from '../design-file
 import type { Design } from '../design.js';
 import { sanitizeSvg } from '../svg.js';
 import { assembleSpec, normalizeNarration, type AssembleInput } from './assemble.js';
-import { startAssetServer } from './assets.js';
+import { startAssetServer, type AssetServer } from './assets.js';
 import { ATTACHMENTS_DIR } from './attachments.js';
 import { parsePlan, planJsonSchema, planPrompt, type Plan, type PlanContext } from './plan.js';
 import { safeDir, safeFile, writeAtomic, type Project, type ProjectStore } from './store.js';
@@ -78,7 +78,7 @@ export function planImages(project: Project, dir: string): string[] {
 
 /** Pide un plan hasta que valide, devolviendo a la IA los errores. */
 export async function askPlan<T>(
-  job: Job,
+  job: Pick<Job, 'planner' | 'key' | 'signal'>,
   request: { system: string; user: string; images: string[]; schema: Record<string, unknown> },
   parse: (raw: unknown) => { ok: true; plan: T } | { ok: false; errors: string[] },
 ): Promise<T> {
@@ -186,19 +186,23 @@ export interface RenderAssets {
   voice: (voice: { file: string; words: Word[] } | null) => Promise<AssembleInput['voice']>;
 }
 
+/** Publica en el servidor de ficheros los del diseño (fuentes, logo, música…) y devuelve la URL de cada ruta. */
+export async function designAssetUrls(assets: AssetServer, { design, dir }: { design: Design; dir: string }): Promise<Map<string, string>> {
+  const urls = new Map<string, string>();
+  for (const relative of new Set(designPaths(design))) {
+    const ext = path.extname(relative).toLowerCase();
+    const kind: FileKind = FONT.test(relative) ? 'fuente' : (DESIGN_KINDS[ext] ?? 'imagen');
+    const source = ext === '.svg' ? sanitizeSvg(await readDesignFile(dir, relative, kind)) : await resolveDesignFile(dir, relative, kind);
+    urls.set(relative, await assets.add(ext, source));
+  }
+  return urls;
+}
+
 /** Publica en un servidor efímero los ficheros del diseño y los adjuntos mientras dura `work`. */
 export async function withAssets<T>(job: Job, project: Project, dir: string, work: (assets: RenderAssets) => Promise<T>): Promise<T> {
-  const { design } = job;
   const assets = await startAssetServer();
   try {
-    const urls = new Map<string, string>();
-    for (const relative of new Set(designPaths(design.design))) {
-      const ext = path.extname(relative).toLowerCase();
-      const kind: FileKind = FONT.test(relative) ? 'fuente' : (DESIGN_KINDS[ext] ?? 'imagen');
-      const source =
-        ext === '.svg' ? sanitizeSvg(await readDesignFile(design.dir, relative, kind)) : await resolveDesignFile(design.dir, relative, kind);
-      urls.set(relative, await assets.add(ext, source));
-    }
+    const urls = await designAssetUrls(assets, job.design);
     const media = [];
     for (const a of project.adjuntos.filter((x) => x.type !== 'texto')) {
       media.push({ src: await assets.add(path.extname(a.file), attachment(dir, a.file)), type: a.type as 'imagen' | 'video' });

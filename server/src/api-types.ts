@@ -70,6 +70,8 @@ export interface DesignSummary {
 
 export interface DesignList {
   designs: DesignSummary[];
+  /** «Diseño libre»: sin carpeta; la IA propone el estilo al generar. */
+  libre: DesignSummary;
 }
 
 export type ProjectState =
@@ -95,6 +97,8 @@ export interface ProjectView {
   progreso: number;
   error: string | null;
   salidas: string[];
+  /** Solo con «diseño libre»: el estilo propuesto (cuando ya existe) y la carpeta donde se guardó, si se guardó. */
+  libre: { nombre: string; colores: string[]; guardado: string | null } | null;
 }
 
 export interface ProjectList {

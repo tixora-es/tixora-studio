@@ -9,6 +9,7 @@ import type { ConfigStore } from './config-store.js';
 import { CONTROL_HEADER } from './control.js';
 import { checkDesignsDir, listFolders } from './folders.js';
 import { HttpError } from './http-error.js';
+import { DesignEditor } from './design-editor.js';
 import { DesignLibrary } from './library.js';
 import type { SecretStore } from './secrets.js';
 import { hostAndOriginGuard, tokenGuard } from './security.js';
@@ -58,6 +59,25 @@ export function createApp(deps: AppDeps): Express {
     ...deps.providers,
   };
   const videos = new VideoService({ config, secrets, library, ...providers });
+  const editor = new DesignEditor({
+    library,
+    planner: providers.planner,
+    renderer: providers.renderer,
+    key: () => {
+      const key = secrets.get('openai');
+      if (!key) throw new HttpError(409, 'NO_KEY', 'Falta la clave de OpenAI en Ajustes.');
+      return key;
+    },
+    inUse: (folder) => videos.designInUse(folder),
+  });
+  /** Se cancela si el navegador cierra la conexión antes de terminar. */
+  const abortOnClose = (res: express.Response) => {
+    const abort = new AbortController();
+    res.on('close', () => {
+      if (!res.writableEnded) abort.abort();
+    });
+    return abort.signal;
+  };
   // La cola la arranca quien escucha (`main`), cuando el puerto ya es nuestro.
   app.locals.videos = videos;
 
@@ -160,6 +180,36 @@ export function createApp(deps: AppDeps): Express {
     // Contenido de la carpeta del usuario: si se abriera como documento, sin scripts ni red.
     res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox").type(type).send(body);
   });
+  api.get('/designs/:folder/draft', async (req, res) => {
+    res.json({ draft: await editor.draft(req.params.folder) });
+  });
+  api.get('/designs/:folder/asset', async (req, res) => {
+    const { type, body } = await library.asset(req.params.folder, req.query.path);
+    res.set('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox").type(type).send(body);
+  });
+  api.post('/designs/suggest', async (req, res) => {
+    res.json({ draft: await editor.suggest(req.body, abortOnClose(res)) });
+  });
+  api.post('/designs/preview', async (req, res) => {
+    res.type('png').send(await editor.preview(req.body, abortOnClose(res)));
+  });
+  api.post('/designs', async (req, res) => {
+    res.status(201).json(await editor.create(req.body?.draft));
+  });
+  api.put('/designs/:folder', async (req, res) => {
+    res.json(await editor.update(req.params.folder, req.body?.draft));
+  });
+  api.post('/designs/:folder/duplicate', async (req, res) => {
+    res.status(201).json(await editor.duplicate(req.params.folder, req.body?.nombre));
+  });
+  api.delete('/designs/:folder', async (req, res) => {
+    await editor.remove(req.params.folder);
+    res.json({ ok: true });
+  });
+  api.put('/designs/:folder/files', async (req, res) => {
+    if (!req.is('application/octet-stream')) throw new HttpError(415, 'BAD_TYPE', 'Envía el fichero como binario.');
+    res.json(await editor.upload(req.params.folder, req.query.kind, req.query.name, req));
+  });
   api.get('/voices', async (_req, res) => {
     res.json({ voices: await videos.voices() });
   });
@@ -212,6 +262,9 @@ export function createApp(deps: AppDeps): Express {
       if (error && !res.headersSent) next(error);
     });
   });
+  api.post('/projects/:id/save-design', async (req, res) => {
+    res.json(await videos.saveFreeDesign(req.params.id, req.body?.nombre));
+  });
   api.get('/projects/:id/zip', async (req, res) => {
     const { name, files } = await videos.allPieces(req.params.id);
     res.attachment(name);
@@ -224,7 +277,7 @@ export function createApp(deps: AppDeps): Express {
 
   app.use(express.static(deps.webDir, { index: false, dotfiles: 'ignore', redirect: false }));
   // El token viaja dentro del HTML: otro origen no puede leerlo (misma política de origen + Host validado).
-  app.get(['/', '/index.html', '/ajustes', '/disenos', '/crear', '/videos', '/videos/:id'], (_req, res) => {
+  app.get(['/', '/index.html', '/ajustes', '/disenos', '/disenos/nuevo', '/disenos/editar', '/crear', '/videos', '/videos/:id'], (_req, res) => {
     const html = readFileSync(path.join(deps.webDir, 'index.html'), 'utf8');
     res.set('Cache-Control', 'no-store').type('html').send(html.replace(TOKEN_PLACEHOLDER, deps.token));
   });

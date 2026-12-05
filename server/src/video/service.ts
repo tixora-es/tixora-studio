@@ -4,16 +4,23 @@ import path from 'node:path';
 import type { Readable } from 'node:stream';
 import { z } from 'zod';
 import type { ConfigStore } from '../config-store.js';
+import { loadDesign } from '../design.js';
+import { copyDesign, stage, publish } from '../design-write.js';
+import { uniqueSlug } from '../design-draft.js';
 import { HttpError } from '../http-error.js';
 import type { DesignLibrary } from '../library.js';
 import type { SecretStore } from '../secrets.js';
 import { addAttachment } from './attachments.js';
 import { VOICE_ID } from './elevenlabs.js';
+import { proposeDraft } from './design-ai.js';
+import { FREE_DESIGN, FREE_FOLDER, FREE_FORMAT, freeDefaultDesign } from './free-design.js';
 import { generate, type Job, type Providers } from './generate.js';
 import { MAX_CLIP_S, MIN_CLIP_S, seriesOptions } from './product.js';
 import { generateSeries } from './series-generate.js';
-import { ProjectStore, RUNNING, safeFile, type Project } from './store.js';
+import { ProjectStore, RUNNING, safeDir, safeFile, type Project } from './store.js';
 import { PipelineError, type Voice } from './types.js';
+import { PRODUCT_TYPES } from '../product-schema.js';
+import { lstatSync } from 'node:fs';
 
 /** Tras estas interrupciones bruscas seguidas se da por fallido (evita un bucle de caídas). */
 const MAX_INTERRUPTIONS = 3;
@@ -77,9 +84,17 @@ export class VideoService {
     }
   }
 
-  private async videoDesign(folder: string, voice: boolean) {
-    const loaded = await this.deps.library.load(folder);
-    if (!loaded?.design || !loaded.dir) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
+  /** El diseño de un proyecto. «Diseño libre»: el propuesto para ese proyecto o, aún sin propuesta, el neutro (solo para comprobar límites). */
+  private async loadFor(folder: string, product: Project['producto'], id?: string) {
+    if (folder !== FREE_DESIGN) return this.deps.library.load(folder);
+    const dir = id ? safeDir((await this.store()).dir(id), FREE_FOLDER) : null;
+    if (dir) return loadDesign(path.dirname(dir), FREE_FOLDER);
+    return { folder, dir: '', design: freeDefaultDesign(product), errors: [], samples: [] };
+  }
+
+  private async videoDesign(folder: string, voice: boolean, id?: string) {
+    const loaded = await this.loadFor(folder, 'video', id);
+    if (!loaded?.design || loaded.dir === null) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
     if (!loaded.design.producto.tiposAdmitidos.includes('video')) {
       throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no admite vídeos.');
     }
@@ -106,11 +121,11 @@ export class VideoService {
   }
 
   /** Valida contra el diseño lo que se va a generar, antes de gastar créditos. */
-  private async designFor(project: Pick<Project, 'diseno' | 'producto' | 'serie' | 'voz'>) {
+  private async designFor(project: Pick<Project, 'diseno' | 'producto' | 'serie' | 'voz'>, id?: string) {
     const voice = project.voz !== null;
-    if (project.producto === 'video') return this.videoDesign(project.diseno, voice);
-    const loaded = await this.deps.library.load(project.diseno);
-    if (!loaded?.design || !loaded.dir) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
+    if (project.producto === 'video') return this.videoDesign(project.diseno, voice, id);
+    const loaded = await this.loadFor(project.diseno, project.producto, id);
+    if (!loaded?.design || loaded.dir === null) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
     const name = project.producto === 'historia' ? 'historias' : 'carruseles';
     const options = seriesOptions(loaded.design, project.producto);
     if (!options) throw new HttpError(400, 'BAD_DESIGN', `Ese diseño no admite ${name}.`);
@@ -127,7 +142,7 @@ export class VideoService {
 
   async create(body: unknown): Promise<Project> {
     const producto = (body as { producto?: unknown } | null)?.producto ?? 'video';
-    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null };
+    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null };
     if (producto === 'video') {
       const data = { ...this.parse(NewVideo, body), producto: 'video' as const, serie: null };
       await this.designFor(data);
@@ -145,6 +160,44 @@ export class VideoService {
       subtitulos: input.subtitulos && input.voz !== null,
       ...base,
     });
+  }
+
+  /** «Diseño libre»: la IA propone el estilo una vez por proyecto; las repeticiones y los «rehacer» lo reutilizan. */
+  private async proposeStyle(store: ProjectStore, project: Project, signal: AbortSignal): Promise<Project> {
+    const dir = store.dir(project.id);
+    if (safeDir(dir, FREE_FOLDER)) return project;
+    const draft = await proposeDraft(
+      { planner: this.deps.planner, key: () => this.requireKey('openai'), signal },
+      { text: project.encargo, formato: FREE_FORMAT[project.producto], tipos: [...PRODUCT_TYPES] },
+    );
+    signal.throwIfAborted();
+    const staged = await stage(dir, FREE_FOLDER, draft);
+    await publish(staged, dir, FREE_FOLDER);
+    const { fondo, texto, acento, acento2 } = draft.colores;
+    return store.update(project.id, { libre: { nombre: draft.nombre, colores: [fondo, texto, acento, acento2], guardado: null } });
+  }
+
+  /** Guarda en la carpeta de diseños el estilo propuesto para un proyecto. */
+  async saveFreeDesign(id: string, name: unknown): Promise<Project> {
+    const label = typeof name === 'string' ? name.trim().slice(0, 100) : '';
+    if (!label) throw new HttpError(400, 'BAD_REQUEST', 'Pon un nombre al diseño.');
+    const store = await this.store();
+    const project = store.read(id);
+    const source = project.libre ? safeDir(store.dir(id), FREE_FOLDER) : null;
+    if (!project.libre || !source) throw new HttpError(409, 'NO_FREE_DESIGN', 'Este proyecto todavía no tiene un diseño propuesto.');
+    const root = await this.deps.library.designsRoot();
+    const saved = project.libre.guardado;
+    if (saved && (() => { try { return lstatSync(path.join(root, saved)).isDirectory(); } catch { return false; } })()) {
+      throw new HttpError(409, 'ALREADY_SAVED', `Ya está guardado como «${saved}».`);
+    }
+    const folder = uniqueSlug(label, (candidate) => { try { lstatSync(path.join(root, candidate)); return true; } catch { return false; } });
+    await copyDesign(source, root, folder, label);
+    return store.update(id, { libre: { ...project.libre, guardado: folder } });
+  }
+
+  /** ¿Hay trabajos en cola o en marcha que usan este diseño? */
+  async designInUse(folder: string): Promise<boolean> {
+    return (await this.store()).list().some((p) => p.diseno === folder && (p.estado === 'en_cola' || isRunning(p)));
   }
 
   /** Rehace una sola pieza: guion nuevo solo de ella; las demás no se tocan. */
@@ -193,7 +246,7 @@ export class VideoService {
     const project = store.read(id);
     this.requireKey('openai');
     if (project.voz) this.requireKey('elevenlabs');
-    await this.designFor(project);
+    await this.designFor(project, id);
     // Se vuelve a leer: entre las esperas puede haber cambiado.
     if (!from.includes(store.read(id).estado)) throw new HttpError(409, 'BAD_STATE', 'El proyecto no está en un estado que lo permita.');
     const queued = store.update(id, {
@@ -323,15 +376,16 @@ export class VideoService {
       store.update(id, patch);
     };
     try {
-      const project = store.read(id);
+      let project = store.read(id);
       report({ estado: 'planificando', progreso: 0.02 });
+      if (project.diseno === FREE_DESIGN) project = await this.proposeStyle(store, project, abort.signal);
       const job: Job = {
         planner: this.deps.planner,
         voice: this.deps.voice,
         renderer: this.deps.renderer,
         store,
         id,
-        design: await this.designFor(project),
+        design: await this.designFor(project, id),
         key: (provider) => this.requireKey(provider),
         signal: abort.signal,
         report,

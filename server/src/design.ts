@@ -23,7 +23,7 @@ const MAX_SAMPLES = 24;
 /** Un diseño real no pasa de unos pocos niveles; recorrerlo es recursivo. */
 const MAX_DEPTH = 32;
 
-const DesignSchema = z.object({
+export const DesignSchema = z.object({
   esquema: z.literal(DESIGN_FORMAT),
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/, 'solo minúsculas, números y guiones'),
   nombre: z.string().trim().min(1).max(100),
@@ -52,7 +52,7 @@ export interface LoadedDesign {
   samples: string[];
 }
 
-type Json = Record<string, unknown>;
+export type Json = Record<string, unknown>;
 const isObject = (v: unknown): v is Json => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 interface FileRef {
@@ -141,7 +141,7 @@ function tooDeep(root: unknown): boolean {
   return false;
 }
 
-async function parseDesignJson(dir: string): Promise<Json> {
+export async function parseDesignJson(dir: string): Promise<Json> {
   // diseno.json pasa por el mismo confinamiento que el resto (podría ser un enlace).
   const text = (await readDesignFile(dir, DESIGN_FILE, 'datos')).toString('utf8').replace(/^\uFEFF/, '');
   let value: unknown;
@@ -169,6 +169,14 @@ async function listSamples(dir: string): Promise<string[]> {
   return samples;
 }
 
+/** Valida solo la forma (sin mirar ficheros): para conocer qué admite un diseño aún por crear. */
+export function parseLoose(raw: Json): Design {
+  const { data, restore } = extractFiles(raw);
+  const parsed = DesignSchema.parse(data);
+  restore(parsed);
+  return parsed;
+}
+
 /** `root`: carpeta de diseños (ruta real). Nunca lanza: un diseño no puede tumbar la biblioteca. */
 export async function loadDesign(root: string, folder: string): Promise<LoadedDesign> {
   try {
@@ -192,6 +200,22 @@ async function load(root: string, folder: string): Promise<LoadedDesign> {
   } catch (error) {
     return fail(`${DESIGN_FILE}: ${reason(error)}.`);
   }
+  return checkRaw(dir, folder, raw, result);
+}
+
+/**
+ * Valida el contenido de un diseno.json contra el esquema del motor y comprueba sus ficheros en `dir` (ruta real).
+ * Lo usan la carga de la biblioteca y el editor antes de escribir nada.
+ */
+export async function checkRaw(
+  dir: string,
+  folder: string,
+  raw: Json,
+  base: LoadedDesign = { folder, dir, design: null, errors: [], samples: [] },
+): Promise<LoadedDesign> {
+  const result: LoadedDesign = { ...base, folder, dir };
+  const fail = (...errors: string[]) => ({ ...result, errors: limit(errors) });
+  if (tooDeep(raw)) return fail(`${DESIGN_FILE}: tiene más de ${MAX_DEPTH} niveles anidados.`);
   if (raw.esquema !== DESIGN_FORMAT) return fail(`esquema: se esperaba "${DESIGN_FORMAT}".`);
 
   const { data, refs, restore } = extractFiles(raw);
