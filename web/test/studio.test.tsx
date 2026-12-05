@@ -27,7 +27,7 @@ const libre = {
 const list = (...designs: unknown[]) => ({ designs, libre });
 const project = (estado: string, extra: object = {}) => ({
   id: 'p1', creado: '2026-01-01T10:00:00Z', titulo: 'Mi vídeo', encargo: 'Un encargo', diseno: 'uno', duracionS: 20, voz: null,
-  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], ...extra,
+  musica: false, subtitulos: false, adjuntos: [], producto: 'video', serie: null, piezas: [], rehacer: null, estado, progreso: 0.4, error: null, salidas: [], libre: null as unknown, ...extra,
 });
 
 type Route = (body: unknown) => [number, unknown];
