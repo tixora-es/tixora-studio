@@ -1,0 +1,40 @@
+# Dependencias y artefactos
+node_modules/
+dist/
+dist*/
+build/
+out/
+coverage/
+*.tsbuildinfo
+*.log
+logs/
+
+# Secretos y configuración local (viven en la carpeta de usuario del SO, nunca aquí)
+.env
+.env.*
+!.env.example
+secrets*.json
+config.json
+*.key
+*.pem
+
+# Datos del usuario: la app se entrega vacía
+storage/
+disenos/
+diseños/
+_proyectos/
+*.mp4
+*.mov
+*.webm
+*.mp3
+*.wav
+*.zip
+
+# Copias y sistema
+*.bak
+*.bak.*
+*.tmp
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

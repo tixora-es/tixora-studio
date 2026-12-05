@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Base, escala de diseño y etiquetas: mismos valores que app/globals.css de tixora.es. */
+@layer base {
+  body { font-family: var(--font-figtree, -apple-system, system-ui, sans-serif); background-color: var(--bg); color: var(--text); }
+  *:focus { outline: none; }
+  *:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}
+:root { --Wmax: 1920px; --W: min(100vw, var(--Wmax)); --w: calc(var(--W) / 100); }
+.frame { width: 100%; max-width: var(--Wmax); margin-inline: auto; }
+.font-label { font-family: var(--font-label), ui-monospace, "SFMono-Regular", Menlo, monospace; font-weight: 400; }
+/* Chip «[ … ]» (.sc-chip de la web) y su variante apagada. */
+.sc-chip { position: relative; display: inline-block; background: #b1eaf2; color: #000; padding: 0.27em 0.385em; line-height: 0.9; letter-spacing: -0.04em; text-transform: uppercase; white-space: pre; }
+.chip-off { background: #e6eff6; color: var(--text-muted); }
+
+/* Cabecera: estado compacto del navbar de la web (72 px escritorio / 60 px móvil). */
+.top { position: sticky; top: 0; z-index: 10; background: var(--bg); --lh: 34px; --navh: 60px; }
+.top-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: var(--navh); padding-inline: 16px; }
+.lockup { display: inline-flex; align-items: flex-start; height: var(--lh); gap: calc(var(--lh) * 0.095); color: var(--text); text-decoration: none; white-space: nowrap; }
+.lockup img { height: var(--lh); width: calc(var(--lh) * 1.041); object-fit: cover; object-position: right; }
+.lockup-word { font-size: var(--lh); line-height: 1; }
+.lockup-sub { align-self: center; margin-left: 12px; font-size: 14px; }
+.menu-link { font-size: 18px; letter-spacing: -0.03em; color: var(--text); text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.menu-link:hover, .menu-link[aria-current="page"] { text-decoration-line: underline; }
+@media (min-width: 1024px) { .top { --lh: 44px; --navh: 72px; } .top-in { padding-inline: calc(3.3 * var(--w)); } .menu-link { font-size: 20px; } }
+
+/* Ajustes: composiciones propias sobre las piezas .ct-* */
+.st-block + .st-block { margin-top: 56px; }
+.st-help { margin: 12px 0 0; font-weight: 300; font-size: 16px; line-height: 1.2; color: var(--text); overflow-wrap: anywhere; }
+.st-current { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 0 8px; font-weight: 300; font-size: 18px; overflow-wrap: anywhere; }
+.st-current .ct-again { margin: 0; }
+.st-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; margin-top: 18px; }
+.st-actions .ct-btn { width: auto; min-width: 214px; }
+.st-actions .ct-again { margin: 0; min-height: 44px; }
+.st-ok { margin: 12px 0 0; font-size: 16px; color: var(--ct-blue-t); }
+.st-key + .st-key { margin-top: 34px; }
+.ct-row-v { min-width: 0; overflow-wrap: anywhere; }
+.fx { margin-top: 24px; border-top: 1px solid var(--ct-blue); padding-top: 20px; }
+.fx-path { margin: 0; background: var(--ct-field); padding: 10px 8px; font-size: 14px; overflow-wrap: anywhere; }
+.fx .ct-table { max-height: 320px; overflow-y: auto; }
+.fx-item { width: 100%; border: 0; background: none; cursor: pointer; font-family: inherit; text-align: left; flex-wrap: nowrap; }
+.fx-item span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.fx-item:hover span:first-child { text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.fx-item:focus-visible { outline: 2px solid var(--ct-blue-t); outline-offset: -2px; }
+.ct-again:disabled { opacity: .55; cursor: default; }

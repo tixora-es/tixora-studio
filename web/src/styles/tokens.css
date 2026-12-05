@@ -1,0 +1,90 @@
+/* ============================================================
+   TIXORA — DESIGN TOKENS  (rediseño Figma, spec: docs/rediseno-web-figma.md)
+   Solo tema claro (feature 141): sin variante oscura.
+   Feature 127: eliminados los aliases de compatibilidad del sistema anterior
+   (--bg-card, --text-primary, --shadow-*, --r-xs..xl, .t-*, .marker-hl, .text-gradient, ...).
+   Las maquetas de /trabajos/* usan su propia paleta autocontenida (--mk-*, en app/globals.css).
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+
+  --bg:         #fafbfc;
+  --text:       #111111;
+  --text-secondary:#4a5560;                                /* texto de apoyo (AA sobre --bg) */
+  --text-muted: #5f6a75;                                   /* placeholders / notas (AA sobre --bg) */
+  --accent:     #528cbb;
+  --accent-text:#2d6a9a;                                   /* acento para texto pequeño (AA sobre --bg) */
+  --rule:       color-mix(in srgb, #528cbb 55%, #fafbfc);  /* línea fina (Figma: stroke #528cbb, 1px) */
+  --border-medium: rgba(17, 17, 17, 0.14);                 /* filas/tablas secundarias */
+  --capsule:    #3a74a4;                                   /* fondo cápsula ES/EN: acento oscurecido para texto blanco AA */
+  --on-accent:  #ffffff;
+  --contact-bg: #b1eaf2;                                   /* botón «Contactar» del navbar (Figma 1449:536); texto oscuro (AA) */
+  --contact-fg: #111111;
+  --contact-line:#5f6b75;                                  /* subrayado gris del texto */
+  /* Botones CTA «Solicitar presupuesto» / «Ver servicios» (feature 140, Figma 1449:495). Valores únicos (solo tema claro):
+     cian #b1eaf2 + texto #111 = 14,3:1.
+     Blanco sobre #528cbb = 3,6:1 (NO llega a AA en texto de 22 px) -> texto #111 (5,24:1); en hover pasa a #3a74a4 + blanco (4,98:1). */
+  --cta-bg:         #b1eaf2;
+  --cta-bg-hover:   #9bdde8;
+  --cta-fg:         #111111;
+  --cta-box-bg:     #ffffff;
+  --cta-box-line:   #111111;
+  --cta2-bg:        #528cbb;
+  --cta2-bg-hover:  #3a74a4;
+  --cta2-fg:        #111111;
+  --btn-inner-bg:   #ffffff;
+  --btn-inner-text: #111111;
+  --nav-top:    #f1f5f8;                                   /* barra al hacer scroll (Figma 1456:630, muestreado del PNG) */
+  --error:      #d64545;                                   /* bordes / marcas de error */
+  --error-text: #b42323;                                   /* texto de error AA: 6.32:1 sobre --bg claro #fafbfc */
+
+  /* Radios / motion */
+  --r-3:    3px;
+  --r-pill: 9999px;
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ── BASE ───────────────────────────────────────────────── */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--text);
+}
+
+::selection {
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: var(--text);
+}
+
+/* ── SCROLLBAR ──────────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: var(--bg); }
+::-webkit-scrollbar-thumb {
+  background: var(--border-medium);
+  border-radius: var(--r-pill);
+}
+::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+
+/* ── FOCUS ──────────────────────────────────────────────── */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── REDUCE MOTION ──────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

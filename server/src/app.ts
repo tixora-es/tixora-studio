@@ -1,0 +1,118 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import express, { type ErrorRequestHandler, type Express } from 'express';
+import { PROVIDERS, type Provider, type Settings } from './api-types.js';
+import type { ConfigStore } from './config-store.js';
+import { checkDesignsDir, listFolders } from './folders.js';
+import { HttpError } from './http-error.js';
+import type { SecretStore } from './secrets.js';
+import { hostAndOriginGuard, tokenGuard } from './security.js';
+
+export const APP_ID = 'tixora-studio-local';
+const TOKEN_PLACEHOLDER = '__STUDIO_TOKEN__';
+
+export interface AppDeps {
+  config: ConfigStore;
+  secrets: SecretStore;
+  token: string;
+  /** Puerto real de escucha (se conoce al arrancar). */
+  port: () => number;
+  /** Carpeta con la web compilada. */
+  webDir: string;
+  /** Raíz del repositorio: no puede usarse como carpeta de diseños. */
+  appRoot: string;
+}
+
+export function createApp(deps: AppDeps): Express {
+  const { config, secrets } = deps;
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('case sensitive routing', true);
+  app.use(hostAndOriginGuard(deps.port));
+
+  const protectedDirs = [config.dir, deps.appRoot];
+
+  async function settings(): Promise<Settings> {
+    const { designsDir = null } = config.read();
+    const designsDirOk =
+      designsDir !== null && (await checkDesignsDir(designsDir, protectedDirs).then(() => true, () => false));
+    const keys = { openai: secrets.status('openai'), elevenlabs: secrets.status('elevenlabs') };
+    return {
+      keys,
+      designsDir,
+      designsDirOk,
+      configDir: config.dir,
+      ready: designsDirOk && keys.openai.configured && keys.elevenlabs.configured,
+    };
+  }
+
+  function provider(value: unknown): Provider {
+    const found = PROVIDERS.find((p) => p === value);
+    if (!found) throw new HttpError(404, 'NOT_FOUND', 'Proveedor desconocido.');
+    return found;
+  }
+
+  const api = express.Router({ caseSensitive: true });
+  api.use((_req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    next();
+  });
+  // Única ruta sin token: sirve para detectar que la aplicación ya está en marcha.
+  api.get('/health', (_req, res) => {
+    res.json({ app: APP_ID });
+  });
+  api.use(tokenGuard(deps.token));
+  api.use(express.json({ limit: '16kb' }));
+
+  api.get('/settings', async (_req, res) => {
+    res.json(await settings());
+  });
+  api.put('/settings/keys/:provider', async (req, res) => {
+    secrets.set(provider(req.params.provider), req.body?.key);
+    res.json(await settings());
+  });
+  api.delete('/settings/keys/:provider', async (req, res) => {
+    secrets.delete(provider(req.params.provider));
+    res.json(await settings());
+  });
+  api.put('/settings/designs-dir', async (req, res) => {
+    const designsDir = await checkDesignsDir(req.body?.path, protectedDirs, req.body?.create === true);
+    config.update({ designsDir });
+    res.json(await settings());
+  });
+  api.get('/folders', async (req, res) => {
+    res.json(await listFolders(req.query.path));
+  });
+  api.use(() => {
+    throw new HttpError(404, 'NOT_FOUND', 'Ruta no encontrada.');
+  });
+  app.use('/api', api);
+
+  app.use(express.static(deps.webDir, { index: false, dotfiles: 'ignore', redirect: false }));
+  // El token viaja dentro del HTML: otro origen no puede leerlo (misma política de origen + Host validado).
+  app.get(['/', '/index.html', '/ajustes'], (_req, res) => {
+    const html = readFileSync(path.join(deps.webDir, 'index.html'), 'utf8');
+    res.set('Cache-Control', 'no-store').type('html').send(html.replace(TOKEN_PLACEHOLDER, deps.token));
+  });
+  app.use(() => {
+    throw new HttpError(404, 'NOT_FOUND', 'No encontrado.');
+  });
+
+  const onError: ErrorRequestHandler = (error, _req, res, _next) => {
+    if (error instanceof HttpError) {
+      res.status(error.status).json({ error: { code: error.code, message: error.message } });
+      return;
+    }
+    // Errores del parser de JSON: no repetir ni registrar el cuerpo (puede contener una clave).
+    const status = typeof error?.status === 'number' && error.status < 500 ? error.status : 500;
+    if (status === 500) console.error('Error interno:', error instanceof Error ? error.message : 'desconocido');
+    res.status(status).json({
+      error: {
+        code: status === 500 ? 'INTERNAL' : 'BAD_REQUEST',
+        message: status === 500 ? 'Ha ocurrido un error interno.' : 'Petición no válida.',
+      },
+    });
+  };
+  app.use(onError);
+  return app;
+}

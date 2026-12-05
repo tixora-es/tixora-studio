@@ -1,0 +1,51 @@
+import { existsSync } from 'node:fs';
+import http from 'node:http';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { APP_ID, createApp } from './app.js';
+import { ConfigStore } from './config-store.js';
+import { ensurePrivateDir } from './files.js';
+import { isOurApp, listenPersistent, PortBusyError } from './listen.js';
+import { configDir } from './paths.js';
+import { SecretStore } from './secrets.js';
+import { newToken } from './security.js';
+
+export async function run(args: string[] = []): Promise<void> {
+  const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+  const webDir = path.join(appRoot, 'web', 'dist');
+  if (!existsSync(path.join(webDir, 'index.html'))) throw new Error('Falta la web compilada: npm run setup');
+
+  const dir = configDir();
+  ensurePrivateDir(dir);
+  const config = new ConfigStore(dir);
+  let port = 0;
+  const server = http.createServer(
+    createApp({ config, secrets: new SecretStore(dir), token: newToken(), port: () => port, webDir, appRoot }),
+  );
+
+  try {
+    port = await listenPersistent(server, config, args.includes('--new-port'));
+  } catch (error) {
+    if (!(error instanceof PortBusyError)) throw error;
+    if (await isOurApp(error.port, APP_ID)) {
+      console.log(`Tixora Studio ya está en marcha: http://127.0.0.1:${error.port}/`);
+      return;
+    }
+    console.error(`El puerto ${error.port} lo está usando otro programa.\nPara elegir otro: npm start -- --new-port`);
+    process.exitCode = 1;
+    return;
+  }
+
+  console.log(`\nTixora Studio en marcha: http://127.0.0.1:${port}/\nPara cerrarlo: Ctrl+C\n`);
+
+  const stop = () => {
+    server.close(() => process.exit(0));
+    server.closeAllConnections();
+  };
+  process.once('SIGINT', stop);
+  process.once('SIGTERM', stop);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  await run(process.argv.slice(2));
+}
