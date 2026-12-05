@@ -176,3 +176,45 @@ export const primeraFrase = (palabras: PalabraT[], maxPalabras = 14): string => 
   }
   return out.join(" ");
 };
+
+/** Altura del hueco reservado para las líneas de subtítulos (en tamaños de fuente). */
+const LINEAS_BANDA = 2.6;
+
+export interface LienzoSubtitulos {
+  w: number;
+  h: number;
+  u: number;
+  area: { x: number; y: number; w: number; h: number };
+}
+
+/** Hueco que ocupan los subtítulos en el lienzo (SIN React): lo usan quien los pinta y quien debe esquivarlos. */
+export const bandaSubtitulos = (
+  st: { estilo: string; posicion: string; escala: number; barraProgreso: boolean },
+  c: LienzoSubtitulos,
+  escalaTexto: number,
+) => {
+  const factor = st.estilo === "palabra_grande" ? 1.9 : st.estilo === "frase" ? 0.92 : st.estilo === "linea_clasica" ? 0.82 : 1;
+  const base = 76 * c.u * st.escala * escalaTexto * factor;
+  const margenInf = Math.max(80 * c.u, Math.min(0.1 * c.h, 220 * c.u));
+  const ancho = st.posicion === "zona_segura" ? c.area.w : c.w - 2 * Math.max(60 * c.u, c.w * 0.06);
+  const x = st.posicion === "zona_segura" ? c.area.x : (c.w - ancho) / 2;
+  const H = base * LINEAS_BANDA + (st.barraProgreso ? base * 0.4 : 0);
+  const top =
+    st.posicion === "centro" ? (c.h - H) / 2
+    : st.posicion === "superior" ? margenInf
+    : st.posicion === "zona_segura" ? c.area.y + c.area.h - H
+    : c.h - margenInf - H;
+  return { base, x, top, ancho, H, abajo: st.posicion === "inferior" || st.posicion === "zona_segura" };
+};
+
+/** Hueco bajo el contenido para el rótulo «Datos de ejemplo», en tamaños de su fuente. */
+export const HUECO_ROTULO = 2;
+
+/**
+ * Área de una escena: termina antes de los subtítulos (si van abajo) y deja sitio debajo para el rótulo (si lo hay).
+ * El rótulo se pinta justo bajo el área devuelta, así no pisa ni el contenido ni los subtítulos.
+ */
+export const areaContenido = <T extends { y: number; h: number }>(area: T, topSubtitulos: number | null, fuenteRotulo: number): T => {
+  const limite = Math.min(area.y + area.h, topSubtitulos ?? Infinity);
+  return { ...area, h: limite - fuenteRotulo * HUECO_ROTULO - area.y };
+};

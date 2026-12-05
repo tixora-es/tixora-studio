@@ -1,5 +1,5 @@
 // Pipeline con proveedores simulados: sin red ni créditos. Fixtures sintéticos en carpeta temporal.
-import { parseSpecOrThrow, type VideoSpec } from '@studio-local/engine/spec';
+import { areaContenido, bandaSubtitulos, parseSpecOrThrow, type VideoSpec } from '@studio-local/engine/spec';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -42,7 +42,7 @@ let config: ConfigStore;
 let secrets: SecretStore;
 const running: { server: http.Server; videos: VideoService }[] = [];
 
-function writeDesign(id = 'prueba') {
+function writeDesign(id = 'prueba', voiceAllowed = true) {
   const dir = path.join(designs, id);
   mkdirSync(path.join(dir, 'marca'), { recursive: true });
   writeFileSync(path.join(dir, 'marca', 'logo.svg'), '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><rect width="1" height="1"/></svg>');
@@ -51,7 +51,7 @@ function writeDesign(id = 'prueba') {
     zonasSeguras: { top: 0, bottom: 0, left: 0, right: 0 },
     piezas: { min: 1, max: 1, observado: { min: 1, max: 1 } },
     roles: [], serie: null, continuidad: null,
-    voz: { presente: false, admitida: true, nota: '' },
+    voz: { presente: false, admitida: voiceAllowed, nota: '' },
     salida: ['mp4'], bucle: null, origen: 'estimado', estimado: [],
   };
   writeFileSync(path.join(dir, 'diseno.json'), JSON.stringify({
@@ -307,6 +307,90 @@ describe('límites', () => {
     expect((await app.call('POST', '/projects', { encargo: 'Un vídeo', diseno: 'prueba' })).status).toBe(400);
     expect(readdirSync(outside)).toEqual([]);
     expect(existsSync(path.join(designs, 'prueba', 'diseno.json'))).toBe(true);
+  });
+});
+
+describe('regresiones de la revisión', () => {
+  it('un diseño sin voz la rechaza al crear y al encolar, sin gastar créditos', async () => {
+    writeDesign('mudo', false);
+    const f = fakes();
+    const app = await launch(f);
+    const created = await app.call('POST', '/projects', { encargo: 'Un vídeo', diseno: 'mudo', voz: { id: 'voz_prueba' } });
+    expect(created.json.error.code).toBe('VOICE_NOT_ALLOWED');
+    // El diseño cambia después de crear el proyecto.
+    const id = await app.create({ voz: { id: 'voz_prueba' } });
+    writeDesign('prueba', false);
+    expect((await app.call('POST', `/projects/${id}/generate`)).json.error.code).toBe('VOICE_NOT_ALLOWED');
+    expect(f.planner.plan).not.toHaveBeenCalled();
+    expect(f.voice.speak).not.toHaveBeenCalled();
+    const silent = await app.call('POST', '/projects', { encargo: 'Un vídeo', diseno: 'mudo' });
+    expect(silent.status).toBe(201);
+  });
+
+  it.each([
+    ['9:16', { w: 1080, h: 1920, u: 1, area: { x: 60, y: 270, w: 960, h: 1250 } }],
+    ['16:9', { w: 1920, h: 1080, u: 1, area: { x: 60, y: 40, w: 1800, h: 1000 } }],
+  ])('contenido, rótulo y subtítulos no se pisan (%s)', (_name, canvas) => {
+    for (const posicion of ['inferior', 'zona_segura']) {
+      const band = bandaSubtitulos({ estilo: 'palabra_activa_caja', posicion, escala: 1, barraProgreso: true }, canvas, 1);
+      expect(band.abajo).toBe(true);
+      const content = areaContenido(canvas.area, band.top, 24);
+      const label = content.y + content.h + 24 * 0.4;
+      expect(label).toBeGreaterThan(content.y + content.h);
+      expect(label + 24 * 1.2).toBeLessThanOrEqual(band.top);
+    }
+    expect(areaContenido(canvas.area, null, 0)).toEqual(canvas.area);
+  });
+
+  it('locución de más de 60 s: reintentar pide un guion más corto y puede terminar', async () => {
+    const f = fakes();
+    f.voice.speak.mockImplementationOnce(async ({ text }) => ({
+      audio: Buffer.from('mp3'),
+      words: words(text).map((w) => ({ ...w, inicio: w.inicio * 10, fin: w.fin * 10 })),
+    }));
+    const app = await launch(f);
+    const id = await app.create({ voz: { id: 'voz_prueba' } });
+    await app.call('POST', `/projects/${id}/generate`);
+    await app.videos.idle();
+    expect(projectFile(id)).toMatchObject({ estado: 'error', error: expect.stringMatching(/60 segundos/) });
+    const limit = projectFile(id).maxPalabras;
+    expect(limit).toBeLessThan(8);
+    const short = structuredClone(PLAN);
+    short.escenas.forEach((s) => (s.narracion = 'uno dos'));
+    f.planner.plan.mockResolvedValue(short);
+    await app.call('POST', `/projects/${id}/retry`);
+    await app.videos.idle();
+    expect(projectFile(id).estado).toBe('completado');
+    expect(f.planner.plan).toHaveBeenCalledTimes(2);
+    expect(f.voice.speak).toHaveBeenCalledTimes(2);
+  });
+
+  it('limita las escenas según la duración y el cierre no las aplasta', async () => {
+    const design = (await loadDesign(designs, 'prueba')).design!;
+    design.estructura = { final: { duracionS: 10 } };
+    const ctx: PlanContext = { prompt: 'x', design, durationS: 8, voice: false, media: [], texts: [] };
+    const many = { ...PLAN, escenas: Array.from({ length: 12 }, () => PLAN.escenas[0]) };
+    const rejected = parsePlan(many, ctx);
+    expect(rejected.ok ? [] : rejected.errors).toEqual([expect.stringMatching(/máximo 3/)]);
+    const result = parsePlan({ ...PLAN, escenas: many.escenas.slice(0, 3) }, ctx);
+    if (!result.ok) throw new Error(result.errors.join());
+    const spec = assembleSpec({
+      plan: result.plan, design, durationS: 8, voice: null, media: [], music: false, subtitles: false,
+      asset: () => 'http://127.0.0.1:9/a.svg',
+    });
+    for (const scene of spec.escenas) expect(scene.hastaS - scene.desdeS).toBeGreaterThanOrEqual(1.4);
+  });
+
+  it('cerrar justo al arrancar la cola no inicia trabajos', async () => {
+    const f = fakes();
+    const app = await launch(f);
+    await app.videos.shutdown();
+    const id = await app.create();
+    await app.call('POST', `/projects/${id}/generate`);
+    app.videos.start();
+    await app.videos.shutdown();
+    expect(projectFile(id)).toMatchObject({ estado: 'en_cola', cola: { interrupciones: 0 } });
+    expect(f.planner.plan).not.toHaveBeenCalled();
   });
 });
 

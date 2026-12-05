@@ -6,12 +6,12 @@ import { z } from 'zod';
 import { readDesignFile, resolveDesignFile, type FileKind } from '../design-files.js';
 import type { Design } from '../design.js';
 import { sanitizeSvg } from '../svg.js';
-import { assembleSpec, normalizeNarration } from './assemble.js';
+import { assembleSpec, normalizeNarration, type AssembleInput } from './assemble.js';
 import { startAssetServer } from './assets.js';
 import { ATTACHMENTS_DIR } from './attachments.js';
 import { parsePlan, planJsonSchema, planPrompt, type Plan, type PlanContext } from './plan.js';
 import { safeDir, safeFile, writeAtomic, type Project, type ProjectStore } from './store.js';
-import { PipelineError, type Planner, type Renderer, type VoiceProvider, type Word } from './types.js';
+import { NarrationTooLongError, PipelineError, type Planner, type Renderer, type VoiceProvider, type Word } from './types.js';
 
 const PLAN_FILE = 'plan.json';
 const VOICE_FILE = 'voz.mp3';
@@ -59,6 +59,7 @@ async function makePlan(job: Job, project: Project, dir: string): Promise<Plan> 
     design: job.design.design,
     durationS: project.duracionS,
     voice: project.voz !== null,
+    maxWords: project.maxPalabras,
     media: visual.map((a) => ({ name: a.name, type: a.type as 'imagen' | 'video' })),
     texts: project.adjuntos
       .filter((a) => a.type === 'texto')
@@ -126,6 +127,22 @@ function designPaths(design: Design): string[] {
   ];
 }
 
+/** Si el guion no se puede montar se descarta: reintentar con el mismo fallaría siempre igual. */
+function assemble(job: Job, dir: string, plan: Plan, input: Omit<AssembleInput, 'plan'>) {
+  try {
+    return assembleSpec({ ...input, plan });
+  } catch (error) {
+    rmSync(path.join(dir, PLAN_FILE), { force: true });
+    if (error instanceof NarrationTooLongError) {
+      const words = plan.escenas.reduce((n, s) => n + normalizeNarration(s.narracion).split(' ').length, 0);
+      job.report({ maxPalabras: Math.max(1, Math.floor((words * 50) / error.seconds)) });
+      throw error;
+    }
+    console.error('Fallo al montar:', error instanceof Error ? error.message.slice(0, 300) : 'desconocido');
+    throw new PipelineError('No se ha podido montar el vídeo con ese guion. Al reintentar se escribirá otro.');
+  }
+}
+
 export async function generate(job: Job): Promise<string> {
   const { store, id, design, signal } = job;
   const project = store.read(id);
@@ -157,8 +174,7 @@ export async function generate(job: Job): Promise<string> {
     for (const a of project.adjuntos.filter((x) => x.type !== 'texto')) {
       media.push({ src: await assets.add(path.extname(a.file), attachment(dir, a.file)), type: a.type as 'imagen' | 'video' });
     }
-    const spec = assembleSpec({
-      plan,
+    const spec = assemble(job, dir, plan, {
       design: design.design,
       durationS: project.duracionS,
       voice: voice ? { src: await assets.add('.mp3', await readFile(voice.file)), words: voice.words } : null,

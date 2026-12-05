@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { continueRender, delayRender, useVideoConfig } from "remotion";
-import { colorFondoEscena, type Escena, type Fuente, type Medio, type Tema, type VideoSpec, type ZonasSeguras } from "../spec";
+import { bandaSubtitulos, colorFondoEscena, type Escena, type Fuente, type Medio, type Tema, type VideoSpec, type ZonasSeguras } from "../spec";
 import { bestInk, mix, withAlpha } from "./color";
 
 // ------------------------------------------------------------------ lienzo y zonas seguras
@@ -48,6 +48,8 @@ export interface ThemeValue {
   accentDeep: string;
   /** Tamaño de texto con la escala del tema aplicada. */
   ts: (px: number) => number;
+  /** `y` donde empiezan los subtítulos cuando van abajo; null si no hay nada que esquivar. */
+  subtitulosTop: number | null;
 }
 
 const ThemeCtx = createContext<ThemeValue | null>(null);
@@ -94,6 +96,7 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
     const canvas = makeCanvas(width, height, spec.zonasSeguras);
     const u = canvas.u;
     const sombra = t.formas.sombra;
+    const banda = spec.subtitulos.activos && spec.audio.voz?.palabras.length ? bandaSubtitulos(spec.subtitulos, canvas, t.escalaTexto) : null;
     return {
       tema: t,
       transparente: spec.transparente,
@@ -113,6 +116,7 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
         : "none",
       accentDeep: mix(t.colores.acento, "#000000", 0.22),
       ts: (px: number) => px * t.escalaTexto * u,
+      subtitulosTop: banda?.abajo ? banda.top : null,
     };
   }, [spec, width, height]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;

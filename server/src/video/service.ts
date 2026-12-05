@@ -66,11 +66,15 @@ export class VideoService {
     }
   }
 
-  private async videoDesign(folder: string) {
+  private async videoDesign(folder: string, voice: boolean) {
     const loaded = await this.deps.library.load(folder);
     if (!loaded?.design || !loaded.dir) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
     if (!loaded.design.producto.tiposAdmitidos.includes('video')) {
       throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no admite vídeos.');
+    }
+    // Antes de gastar créditos: hay diseños que no llevan voz.
+    if (voice && loaded.design.producto.porTipo.video?.voz.admitida !== true) {
+      throw new HttpError(400, 'VOICE_NOT_ALLOWED', 'Ese diseño no admite voz. Quita la voz o elige otro diseño.');
     }
     return { design: loaded.design, dir: loaded.dir };
   }
@@ -89,7 +93,7 @@ export class VideoService {
       const field = input.error.issues[0]?.path.join('.') || 'datos';
       throw new HttpError(400, 'BAD_REQUEST', `Dato no válido: ${field}.`);
     }
-    await this.videoDesign(input.data.diseno);
+    await this.videoDesign(input.data.diseno, input.data.voz !== null);
     return (await this.store()).create({
       ...input.data,
       titulo: null,
@@ -111,7 +115,7 @@ export class VideoService {
     const project = store.read(id);
     this.requireKey('openai');
     if (project.voz) this.requireKey('elevenlabs');
-    await this.videoDesign(project.diseno);
+    await this.videoDesign(project.diseno, project.voz !== null);
     // Se vuelve a leer: entre las esperas puede haber cambiado.
     if (!from.includes(store.read(id).estado)) throw new HttpError(409, 'BAD_STATE', 'El proyecto no está en un estado que lo permita.');
     const queued = store.update(id, {
@@ -210,6 +214,8 @@ export class VideoService {
   private async drain(): Promise<void> {
     while (this.started) {
       const store = await this.store();
+      // Pudo cerrarse mientras se esperaba: no arrancar un trabajo que nadie abortaría.
+      if (!this.started) return;
       const project = this.next(store);
       if (!project) return;
       await this.run(store, project.id);
@@ -232,7 +238,7 @@ export class VideoService {
         renderer: this.deps.renderer,
         store,
         id,
-        design: await this.videoDesign(project.diseno),
+        design: await this.videoDesign(project.diseno, project.voz !== null),
         key: (provider) => this.requireKey(provider),
         signal: abort.signal,
         report,

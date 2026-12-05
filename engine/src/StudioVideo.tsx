@@ -9,7 +9,7 @@ import { MediosBajo, MediosSobre, planDeMedios } from "./kit/medios-escena";
 import { Subtitulos } from "./kit/subtitulos";
 import { AreaOverride, SceneProvider, ThemeProvider, sceneValue, useTheme } from "./kit/theme";
 import { Direccion, EasingTransicion, EstiloTransicion, TipoTransicion, estiloEntrada, estiloSalida } from "./kit/transiciones";
-import { Escena, VideoSpec, duracionDeEscenas, fronteras, parsePropsDe, parseSpecOrThrow, tipoTransicionEfectivo } from "./spec";
+import { Escena, VideoSpec, duracionDeEscenas, fronteras, parsePropsDe, parseSpecOrThrow, tipoTransicionEfectivo, areaContenido } from "./spec";
 
 const OtrosEfectos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   const { tema, transparente, canvas } = useTheme();
@@ -68,7 +68,9 @@ const SceneBody: React.FC<{ escena: Escena; durF: number; entra: TrInfo | null; 
   const contenido = (
     <>
       <MediosBajo plan={plan} />
-      {plan.textoArea ? <AreaOverride area={plan.textoArea}><C {...parsed.props} /></AreaOverride> : <C {...parsed.props} />}
+      <AreaOverride area={areaContenido(plan.textoArea ?? th.canvas.area, th.subtitulosTop, parsed.props.esEjemplo ? th.ts(24) : 0)}>
+        <C {...parsed.props} />
+      </AreaOverride>
       <MediosSobre plan={plan} />
     </>
   );

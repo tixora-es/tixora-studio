@@ -148,5 +148,5 @@ export const Disclaimer: React.FC<{ show?: boolean; text?: string }> = ({ show =
   if (!show) return null;
   const a = th.canvas.area;
   const fs = th.ts(24);
-  return <div style={{ position: "absolute", left: a.x, top: a.y + a.h - fs * 1.2, fontFamily: th.fonts.etiqueta, fontSize: fs, color: sc.inkSec, opacity: 0.85 * prog(t, 0.4, 0.4), letterSpacing: 0 }}>{bracketed(text.toUpperCase(), true)}</div>;
+  return <div style={{ position: "absolute", left: a.x, top: a.y + a.h + fs * 0.4, fontFamily: th.fonts.etiqueta, fontSize: fs, color: sc.inkSec, opacity: 0.85 * prog(t, 0.4, 0.4), letterSpacing: 0 }}>{bracketed(text.toUpperCase(), true)}</div>;
 };

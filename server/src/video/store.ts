@@ -35,6 +35,8 @@ export const ProjectSchema = z.object({
   musica: z.boolean(),
   subtitulos: z.boolean(),
   adjuntos: z.array(Attachment).max(8).default([]),
+  /** Tope de narración tras una locución que no cupo en 60 s. */
+  maxPalabras: z.number().int().min(1).optional(),
   estado: z.enum(STATES),
   progreso: z.number().min(0).max(1).default(0),
   error: z.string().nullable().default(null),

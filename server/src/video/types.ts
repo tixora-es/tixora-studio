@@ -38,3 +38,9 @@ export interface Renderer {
 
 /** Fallo con mensaje apto para el usuario: nunca incluye claves, cabeceras ni cuerpos de respuesta. */
 export class PipelineError extends Error {}
+
+export class NarrationTooLongError extends PipelineError {
+  constructor(readonly seconds: number) {
+    super('La locución supera los 60 segundos. Al reintentar se escribirá un guion más corto (gasta créditos de nuevo).');
+  }
+}

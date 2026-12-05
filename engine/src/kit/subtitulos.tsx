@@ -1,13 +1,10 @@
 import React, { useMemo } from "react";
 import { useCurrentFrame, useVideoConfig } from "remotion";
-import { agruparPalabras, maxCaracteresBloque, bloqueEn, normalizarNumeros, oscuridadEn, palabraActiva, progresoPalabra, type VideoSpec } from "../spec";
+import { agruparPalabras, bandaSubtitulos, maxCaracteresBloque, bloqueEn, normalizarNumeros, oscuridadEn, palabraActiva, progresoPalabra, type VideoSpec } from "../spec";
 import { bouncy, prog } from "./anim";
 import { bestInk, mix, withAlpha } from "./color";
 import { fitText } from "./fit";
 import { useTheme } from "./theme";
-
-/** Altura del hueco reservado para las líneas de subtítulos (en tamaños de fuente). */
-const LINEAS = 2.6;
 
 /**
  * Subtítulos quemados desde `audio.voz.palabras`. 6 estilos; sin palabras (sin voz) no se pinta nada.
@@ -39,19 +36,9 @@ export const Subtitulos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   // caja de la palabra activa: color propio > color de botón del kit > resalte > acento2
   const caja = st.colores.caja ?? tema.colores.boton ?? st.colores.resalte ?? tema.colores.acento2;
   const cajaInk = bestInk(caja, [tema.colores.texto, "#111111", "#ffffff"]);
-  const base = 76 * c.u * st.escala * tema.escalaTexto * (st.estilo === "palabra_grande" ? 1.9 : st.estilo === "frase" ? 0.92 : st.estilo === "linea_clasica" ? 0.82 : 1);
+  const { base, x, top, ancho, H } = bandaSubtitulos(st, c, tema.escalaTexto);
 
-  // ---- posición
-  const margenInf = Math.max(80 * c.u, Math.min(0.1 * c.h, 220 * c.u));
-  const ancho = st.posicion === "zona_segura" ? c.area.w : c.w - 2 * Math.max(60 * c.u, c.w * 0.06);
-  const x = st.posicion === "zona_segura" ? c.area.x : (c.w - ancho) / 2;
-  const H = base * LINEAS + (st.barraProgreso ? base * 0.4 : 0);
-  let top: number;
-  let justify: React.CSSProperties["justifyContent"] = "flex-end";
-  if (st.posicion === "centro") { top = (c.h - H) / 2; justify = "center"; }
-  else if (st.posicion === "superior") { top = margenInf; justify = "flex-start"; }
-  else if (st.posicion === "zona_segura") top = c.area.y + c.area.h - H;
-  else top = c.h - margenInf - H;
+  const justify: React.CSSProperties["justifyContent"] = st.posicion === "centro" ? "center" : st.posicion === "superior" ? "flex-start" : "flex-end";
 
   // Línea fina de progreso: visible durante TODA la voz (no solo mientras hay un bloque), se rellena de 0 a 100 %
   // y se desvanece en los últimos 0,3 s.
@@ -63,7 +50,7 @@ export const Subtitulos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
   );
 
   const textoBloque = b ? (st.mayusculas ? b.texto.toUpperCase() : b.texto) : "";
-  const size = b ? Math.min(base, fitText(textoBloque, ancho * (st.estilo === "palabra_grande" ? 1 : 0.96), base * LINEAS * 0.92, { max: base, min: base * 0.55, lineHeight: 1.0, charW: st.estilo === "palabra_grande" ? 0.58 : 0.52 })) : base;
+  const size = b ? Math.min(base, fitText(textoBloque, ancho * (st.estilo === "palabra_grande" ? 1 : 0.96), base * 2.6 * 0.92, { max: base, min: base * 0.55, lineHeight: 1.0, charW: st.estilo === "palabra_grande" ? 0.58 : 0.52 })) : base;
 
   const entra = b ? prog(t, b.inicio - 0.03, 0.3) : 0;
   const sale = b ? 1 - prog(t, b.fin - 0.12, 0.12) : 0;

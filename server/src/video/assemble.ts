@@ -10,7 +10,7 @@ import {
 } from '@studio-local/engine/spec';
 import type { Design } from '../design.js';
 import type { Plan } from './plan.js';
-import { PipelineError, type Word } from './types.js';
+import { NarrationTooLongError, type Word } from './types.js';
 
 export interface AssembleInput {
   plan: Plan;
@@ -97,12 +97,16 @@ function closing(input: AssembleInput) {
 export function assembleSpec(input: AssembleInput): VideoSpec {
   const { plan, design, voice, asset } = input;
   let final = closing(input);
+  // Sin voz, el cierre no puede comerse el tiempo de las escenas.
+  if (!voice) {
+    final = { ...final, duracionS: Math.max(1, Math.min(final.duracionS, input.durationS - 1.5 * plan.escenas.length)) };
+  }
   const extra = () => duracionTotalS({ escenas: [{ desdeS: 0, hastaS: 0 }], final });
   const times = voice
     ? timingFromVoice(plan, design, voice.words)
     : timingFromPlan(plan, design, Math.min(input.durationS, MAX_DURACION_S) - extra());
   const end = times.at(-1)!.hastaS;
-  if (end > MAX_DURACION_S) throw new PipelineError('La locución supera los 60 segundos. Pide un texto más corto.');
+  if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
   if (end + extra() > MAX_DURACION_S) final = { ...final, tipo: 'ninguno', estaticoS: 0 };
 
   const escenas = plan.escenas.map((scene, i) => ({
