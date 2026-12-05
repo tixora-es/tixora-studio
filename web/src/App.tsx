@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Header } from './components/Header';
 import { api } from './lib/api';
 import { useSetup } from './lib/setup';
@@ -28,10 +29,15 @@ export function App() {
     : path === '/videos' ? <VideosPage />
     : video ? <VideoPage id={video[1]!} />
     : <HomePage />;
+  const title = { '/ajustes': 'Ajustes', '/disenos': 'Diseños', '/crear': 'Crear', '/videos': 'Proyectos' }[path];
+  useEffect(() => {
+    if (title) document.title = `${title} · Tixora Studio`;
+  }, [title]);
   return (
     <>
+      <a className="skip" href="#contenido">Saltar al contenido</a>
       <Header current={video ? '/videos' : path} />
-      <main className="frame">{page}</main>
+      <main id="contenido" tabIndex={-1} className="frame">{page}</main>
     </>
   );
 }

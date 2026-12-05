@@ -38,6 +38,8 @@ export interface VoiceProvider {
 
 export interface Renderer {
   render(request: { spec: VideoSpec; outputPath: string; signal: AbortSignal; onProgress: (p: number) => void }): Promise<void>;
+  /** PNG de un fotograma (piezas de imagen). */
+  still(request: { spec: VideoSpec; frame: number; outputPath: string; signal: AbortSignal }): Promise<void>;
 }
 
 /** Fallo con mensaje apto para el usuario: nunca incluye claves, cabeceras ni cuerpos de respuesta. */

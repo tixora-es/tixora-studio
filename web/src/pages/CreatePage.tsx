@@ -23,10 +23,25 @@ function fileError(file: File): string | null {
   return null;
 }
 
+type Product = 'video' | 'historia' | 'carrusel';
+const PRODUCTS: { id: Product; label: string }[] = [
+  { id: 'video', label: 'Vídeo' },
+  { id: 'historia', label: 'Historias' },
+  { id: 'carrusel', label: 'Carrusel' },
+];
+const FORMATS = { animacion: 'Clips animados (MP4)', imagen: 'Imágenes (PNG)', mixto: 'Mezcla: decide la IA' } as const;
+const supports = (d: DesignSummary, product: Product) => Boolean(product === 'video' ? d.info?.video : d.info?.series?.[product]);
+
 const schema = z.object({
+  producto: z.enum(['video', 'historia', 'carrusel']),
+  piezas: z.number(),
+  formato: z.enum(['imagen', 'animacion', 'mixto']),
+  clipS: z.number(),
+  numeracion: z.boolean(),
   diseno: z.string().min(1, 'Elige un diseño.'),
-  encargo: z.string().trim().min(5, 'Describe el vídeo (al menos 5 caracteres).').max(4000, 'Máximo 4000 caracteres.'),
-  duracionS: z.number({ error: 'Escribe los segundos.' }).int('Segundos enteros.').min(8, 'Mínimo 8 segundos.').max(60, 'Máximo 60 segundos.'),
+  encargo: z.string().trim().min(5, 'Describe lo que quieres (al menos 5 caracteres).').max(4000, 'Máximo 4000 caracteres.'),
+  // Los límites dependen del producto y del diseño: se comprueban al enviar.
+  duracionS: z.number().or(z.nan()),
   conVoz: z.boolean(),
   vozId: z.string(),
   musica: z.boolean(),
@@ -34,32 +49,70 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]; elevenlabs: boolean; initial: string }) {
-  const { register, handleSubmit, control, formState: { errors }, setError } = useForm<Values>({
+function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
+  designs: DesignSummary[]; elevenlabs: boolean; initial: string; initialProduct: Product;
+}) {
+  const start = all.find((d) => d.folder === initial)!.info!.series;
+  const startOptions = initialProduct === 'video' ? undefined : start?.[initialProduct];
+  const { register, handleSubmit, control, formState: { errors }, setError, setValue, getValues, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', musica: true, subtitulos: true },
+    defaultValues: {
+      producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', musica: true, subtitulos: true,
+      piezas: startOptions?.min ?? 1, formato: startOptions?.formatos[0] ?? 'animacion', clipS: startOptions?.duracionS ?? 8,
+      numeracion: startOptions?.numeracion ?? false,
+    },
   });
-  const [folder, conVoz, encargo] = useWatch({ control, name: ['diseno', 'conVoz', 'encargo'] });
+  const [product, folder, conVoz, encargo, format] = useWatch({ control, name: ['producto', 'diseno', 'conVoz', 'encargo', 'formato'] });
+  const designs = all.filter((d) => supports(d, product));
   const design = designs.find((d) => d.folder === folder) ?? designs[0]!;
   const info = design.info!;
-  const voiceAllowed = info.video!.voz;
+  const series = product === 'video' ? undefined : info.series![product]!;
+  const formato = series && !series.formatos.includes(format) ? series.formatos[0]! : format;
+  const clips = !series || formato !== 'imagen';
+  const voiceAllowed = series ? series.voz && clips : info.video!.voz;
+  const musicAllowed = series ? series.musica && clips : info.video!.musica;
   const withVoice = voiceAllowed && elevenlabs && conVoz;
   const voices = useQuery({ queryKey: ['voices'], queryFn: api.voices, enabled: withVoice });
   const [files, setFiles] = useState<File[]>([]);
   const [fileMessage, setFileMessage] = useState<string>();
   const [step, setStep] = useState('');
 
+  /** Al cambiar de producto o diseño, los ajustes de serie vuelven a lo que pide el diseño. */
+  function reset(nextProduct: Product, nextFolder: string) {
+    const fits = all.filter((d) => supports(d, nextProduct));
+    const target = fits.find((d) => d.folder === nextFolder) ?? fits[0]!;
+    setValue('diseno', target.folder);
+    clearErrors(['piezas', 'clipS', 'duracionS']);
+    const options = nextProduct === 'video' ? undefined : target.info!.series![nextProduct];
+    if (!options) return;
+    setValue('piezas', options.min);
+    setValue('formato', options.formatos[0]!);
+    setValue('clipS', options.duracionS);
+    setValue('numeracion', options.numeracion);
+  }
+
   const create = useMutation({
     mutationFn: async (v: Values) => {
       setStep('Preparando…');
-      const { id } = await api.createProject({
+      const common = {
         diseno: design.folder,
         encargo: v.encargo,
-        duracionS: v.duracionS,
         voz: withVoice ? { id: v.vozId } : null,
-        musica: info.video!.musica && v.musica,
+        musica: musicAllowed && v.musica,
         subtitulos: withVoice && v.subtitulos,
-      });
+      };
+      const { id } = await api.createProject(
+        v.producto === 'video'
+          ? { ...common, duracionS: v.duracionS }
+          : {
+              ...common,
+              producto: v.producto,
+              piezas: v.piezas,
+              formato,
+              numeracion: v.numeracion,
+              duracionS: clips ? v.clipS : series!.duracionS,
+            },
+      );
       try {
         for (const [i, file] of files.entries()) {
           setStep(`Subiendo adjunto ${i + 1} de ${files.length}…`);
@@ -90,7 +143,20 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
   }
 
   const submit = handleSubmit((values) => {
-    if (withVoice && !voices.data?.voices.some((v) => v.id === values.vozId)) {
+    const outside = (n: number, min: number, max: number) => !Number.isInteger(n) || n < min || n > max;
+    if (!series && outside(values.duracionS, 8, 60)) {
+      setError('duracionS', { message: 'Entre 8 y 60 segundos, sin decimales.' });
+      return;
+    }
+    if (series && outside(values.piezas, series.min, series.max)) {
+      setError('piezas', { message: `Entre ${series.min} y ${series.max} piezas.` });
+      return;
+    }
+    if (series && clips && outside(values.clipS, 3, 60)) {
+      setError('clipS', { message: 'Entre 3 y 60 segundos, sin decimales.' });
+      return;
+    }
+    if (withVoice && !voices.data?.voices.some((v) => v.id === getValues('vozId'))) {
       setError('vozId', { message: 'Elige una voz.' });
       return;
     }
@@ -105,7 +171,7 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
   return (
     <Page
       eyebrow="CREAR"
-      title={<>Nuevo<br />vídeo</>}
+      title={<>Nueva<br />creación</>}
       lead="Cuenta lo que quieres. El estudio escribe el guion y lo monta con tu estilo."
       aside={
         <figure className="cr-preview">
@@ -114,7 +180,7 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
             : <div className="ds-shot" />}
           <figcaption>
             <span className="cr-name">{info.nombre}</span>
-            <span className="ds-meta font-label">{info.ancho}×{info.alto}</span>
+            <span className="ds-meta font-label">{series ? series.ancho : info.ancho}×{series ? series.alto : info.alto}</span>
             <a className="ct-again" href="/disenos">Ver todos los diseños</a>
           </figcaption>
         </figure>
@@ -124,9 +190,23 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
       <form className="ct-form" noValidate onSubmit={submit}>
         <fieldset className="cr-set" disabled={busy}>
           <div className="ct-fields">
+            <div className="ct-fg ct-full" role="radiogroup" aria-label="Qué quieres crear">
+              <span className="ct-label font-label">Qué quieres crear</span>
+              <div className="se-products">
+                {PRODUCTS.map(({ id, label }) => (
+                  <label key={id} className="se-product font-label">
+                    <input
+                      type="radio" value={id} disabled={!all.some((d) => supports(d, id))}
+                      {...register('producto', { onChange: () => reset(id, getValues('diseno')) })}
+                    />
+                    <span>[ {label} ]</span>
+                  </label>
+                ))}
+              </div>
+            </div>
             <div className="ct-fg ct-full">
               <label htmlFor="f-diseno" className="ct-label font-label">Diseño</label>
-              <select id="f-diseno" className="ct-field ct-select" {...register('diseno')}>
+              <select id="f-diseno" className="ct-field ct-select" {...register('diseno', { onChange: (e) => reset(product, e.target.value) })}>
                 {designs.map((d) => <option key={d.folder} value={d.folder}>{d.info!.nombre}</option>)}
               </select>
             </div>
@@ -140,6 +220,33 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
               {fieldError('encargo')}
               <p className="cr-count font-label">{encargo.length}/4000</p>
             </div>
+            {series ? (
+              <div className="ct-fg">
+                <label htmlFor="f-piezas" className="ct-label font-label">Número de piezas</label>
+                <input
+                  id="f-piezas" type="number" min={series.min} max={series.max} className="ct-field"
+                  {...described('piezas')} {...register('piezas', { valueAsNumber: true })}
+                />
+                {fieldError('piezas')}
+                <p className="cr-note">{series.min === series.max ? `${series.min}` : `De ${series.min} a ${series.max}`} con este diseño.</p>
+                <label htmlFor="f-formato" className="ct-label font-label se-gap">Tipo de pieza</label>
+                <select id="f-formato" className="ct-field ct-select" {...register('formato')}>
+                  {series.formatos.map((f) => <option key={f} value={f}>{FORMATS[f]}</option>)}
+                </select>
+                {clips && (
+                  <>
+                    <label htmlFor="f-clipS" className="ct-label font-label se-gap">Segundos por clip</label>
+                    <input
+                      id="f-clipS" type="number" min={3} max={60} className="ct-field"
+                      {...described('clipS')} {...register('clipS', { valueAsNumber: true })}
+                    />
+                    {fieldError('clipS')}
+                    {withVoice && <p className="cr-note">Con voz, la duración la marca la locución.</p>}
+                  </>
+                )}
+                <label className="cr-check se-gap"><input type="checkbox" {...register('numeracion')} />Numerar las piezas</label>
+              </div>
+            ) : (
             <div className="ct-fg">
               <label htmlFor="f-duracionS" className="ct-label font-label">Duración (segundos)</label>
               <input
@@ -149,18 +256,19 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
               {fieldError('duracionS')}
               {withVoice && <p className="cr-note">Con voz, la duración final la marca la locución.</p>}
             </div>
+            )}
             <div className="ct-fg cr-checks">
               <span className="ct-label font-label">Sonido</span>
               {voiceAllowed
                 ? <label className="cr-check"><input type="checkbox" disabled={!elevenlabs} {...register('conVoz')} />Con voz</label>
-                : <p className="cr-note">Este diseño no admite voz.</p>}
+                : <p className="cr-note">{series ? (product === 'carrusel' ? 'Los carruseles no llevan audio.' : 'Las imágenes no llevan audio.') : 'Este diseño no admite voz.'}</p>}
               {voiceAllowed && !elevenlabs && (
                 <p className="cr-note">Falta la clave de ElevenLabs. <a className="ct-again" href="/ajustes">Ponerla</a></p>
               )}
               {withVoice && <label className="cr-check"><input type="checkbox" {...register('subtitulos')} />Subtítulos</label>}
-              {info.video!.musica
+              {musicAllowed
                 ? <label className="cr-check"><input type="checkbox" {...register('musica')} />Música del diseño</label>
-                : <p className="cr-note">Este diseño no lleva música.</p>}
+                : (!series || voiceAllowed) && <p className="cr-note">Este diseño no lleva música.</p>}
             </div>
             {withVoice && (
               <div className="ct-fg ct-full">
@@ -203,9 +311,9 @@ function CreateForm({ designs, elevenlabs, initial }: { designs: DesignSummary[]
             </div>
           </div>
         </fieldset>
-        {create.error && <ErrorBox title="No se ha podido empezar el vídeo" error={create.error} />}
+        {create.error && <ErrorBox title="No se ha podido empezar" error={create.error} />}
         <div className="ct-bottom">
-          <Button type="submit" disabled={busy}>{busy ? 'Enviando…' : 'Generar vídeo'}</Button>
+          <Button type="submit" disabled={busy}>{busy ? 'Enviando…' : series ? 'Generar serie' : 'Generar vídeo'}</Button>
           <div className="ct-notes">
             <p className="ct-resp" role="status">{busy ? step : 'Generar gasta créditos de tus cuentas'}</p>
             <p className="ct-priv">El encargo, las imágenes y los textos se envían a OpenAI{withVoice ? ' y la narración a ElevenLabs' : ''}.</p>
@@ -220,7 +328,7 @@ export function CreatePage() {
   const setup = useSetup();
   if (setup.loading || !setup.canCreate) {
     return (
-      <Page eyebrow="CREAR" title="Nuevo vídeo">
+      <Page eyebrow="CREAR" title="Nueva creación">
         {setup.error && <ErrorBox title="No se ha podido comprobar el estudio" error={setup.error} />}
         {setup.loading && !setup.error && <Loading />}
         {!setup.loading && (
@@ -230,7 +338,7 @@ export function CreatePage() {
               error={`Falta ${[
                 !setup.openai && 'la clave de OpenAI',
                 !setup.folderOk && 'la carpeta de diseños',
-                setup.folderOk && setup.videoDesigns.length === 0 && 'un diseño de vídeo en la carpeta',
+                setup.folderOk && setup.usable.length === 0 && 'un diseño en la carpeta',
               ].filter(Boolean).join(' y ')}.`}
             />
             <div className="st-actions"><ButtonLink href="/">Ver los pasos</ButtonLink></div>
@@ -239,7 +347,12 @@ export function CreatePage() {
       </Page>
     );
   }
-  const wanted = new URLSearchParams(window.location.search).get('diseno');
-  const initial = setup.videoDesigns.find((d) => d.folder === wanted) ?? setup.videoDesigns[0]!;
-  return <CreateForm designs={setup.videoDesigns} elevenlabs={setup.elevenlabs} initial={initial.folder} />;
+  const params = new URLSearchParams(window.location.search);
+  const wanted = setup.usable.find((d) => d.folder === params.get('diseno'));
+  const asked = PRODUCTS.find((p) => p.id === params.get('producto'))?.id;
+  const fallback = PRODUCTS.find((p) => setup.usable.some((d) => supports(d, p.id)))!.id;
+  const own = wanted && PRODUCTS.find((p) => supports(wanted, p.id))?.id;
+  const product = asked && setup.usable.some((d) => supports(d, asked)) ? asked : (own ?? fallback);
+  const initial = wanted && supports(wanted, product) ? wanted : setup.usable.find((d) => supports(d, product))!;
+  return <CreateForm designs={setup.usable} elevenlabs={setup.elevenlabs} initial={initial.folder} initialProduct={product} />;
 }

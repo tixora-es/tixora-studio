@@ -22,14 +22,14 @@ export function GuidePage() {
   const setup = useSetup();
   // Si una prueba de clave falla, el aviso no puede desaparecer al completarse el paso.
   const [checkFailed, setCheckFailed] = useState(false);
-  const { settings, openai, elevenlabs, folderOk, videoDesigns, canCreate } = setup;
+  const { settings, openai, elevenlabs, folderOk, usable, canCreate } = setup;
   const keysDone = openai && elevenlabs;
-  const folderDone = folderOk && videoDesigns.length > 0;
+  const folderDone = folderOk && usable.length > 0;
   const missing = [
     !openai && 'la clave de OpenAI',
     !elevenlabs && 'la clave de ElevenLabs',
     !folderOk && 'la carpeta de diseños',
-    folderOk && !setup.loading && videoDesigns.length === 0 && 'un diseño de vídeo en la carpeta',
+    folderOk && !setup.loading && usable.length === 0 && 'un diseño en la carpeta',
   ].filter(Boolean);
 
   return (
@@ -39,7 +39,7 @@ export function GuidePage() {
       lead="Todo se queda en tu equipo. Prepara el estudio una sola vez."
       aside={settings && !setup.loading ? (
         <p className="ct-diag" role="status">
-          <strong>{missing.length ? 'Falta:' : 'Todo listo.'}</strong> {missing.length ? `${missing.join(', ')}.` : 'Ya puedes crear tu primer vídeo.'}
+          <strong>{missing.length ? 'Falta:' : 'Todo listo.'}</strong> {missing.length ? `${missing.join(', ')}.` : 'Ya puedes crear.'}
         </p>
       ) : null}
     >
@@ -54,7 +54,7 @@ export function GuidePage() {
               <>
                 <p className="st-help">
                   OpenAI escribe el guion (platform.openai.com, apartado API keys). ElevenLabs pone la voz (elevenlabs.io, tu
-                  perfil, API keys) y solo se usa en los vídeos con voz.
+                  perfil, API keys) y solo se usa en los piezas con voz.
                 </p>
                 <div className="ct-form">
                   <KeyField provider="openai" label="OpenAI" status={settings.keys.openai} onCheckFailed={() => setCheckFailed(true)} />
@@ -66,24 +66,24 @@ export function GuidePage() {
           <Step n={2} title="Elige la carpeta de diseños" done={folderDone} status={folderDone ? 'Hecho' : 'Pendiente'}>
             <p className="st-help">
               {folderDone
-                ? <>{videoDesigns.length === 1 ? '1 diseño de vídeo' : `${videoDesigns.length} diseños de vídeo`} disponibles. <a className="ct-again" href="/disenos">Ver diseños</a></>
+                ? <>{usable.length === 1 ? '1 diseño disponible.' : `${usable.length} diseños disponibles.`} <a className="ct-again" href="/disenos">Ver diseños</a></>
                 : 'Es tu base de datos: guarda los estilos y todo lo que crees. Descomprime dentro tus diseños.'}
             </p>
-            {folderOk && videoDesigns.length === 0 && (
-              <ErrorBox title="No hay diseños de vídeo en esa carpeta" error="Descomprime en ella tus diseños (una carpeta por estilo, con su diseno.json).">
+            {folderOk && usable.length === 0 && (
+              <ErrorBox title="No hay diseños en esa carpeta" error="Descomprime en ella tus diseños (una carpeta por estilo, con su diseno.json).">
                 <a className="ct-again" href="/disenos">Revisar los diseños</a>
               </ErrorBox>
             )}
             {!folderDone && <div className="ct-form"><DesignsFolder settings={settings} /></div>}
           </Step>
-          <Step n={3} title="Crea tu vídeo" done={false} status={canCreate ? 'Disponible' : 'Bloqueado'}>
-            <p className="st-help">Describe lo que quieres, elige un estilo y deja que el estudio lo monte.</p>
+          <Step n={3} title="Crea" done={false} status={canCreate ? 'Disponible' : 'Bloqueado'}>
+            <p className="st-help">Vídeos, historias o carruseles: describe lo que quieres, elige un estilo y deja que el estudio lo monte.</p>
             <div className="st-actions">
               {canCreate
-                ? <ButtonLink href="/crear">Crear un vídeo</ButtonLink>
-                : <button type="button" className="ct-btn" disabled><span>[ Crear un vídeo ]</span></button>}
+                ? <ButtonLink href="/crear">Empezar a crear</ButtonLink>
+                : <button type="button" className="ct-btn" disabled><span>[ Empezar a crear ]</span></button>}
             </div>
-            {canCreate && !elevenlabs && <p className="st-help">Sin la clave de ElevenLabs solo podrás crear vídeos sin voz.</p>}
+            {canCreate && !elevenlabs && <p className="st-help">Sin la clave de ElevenLabs solo podrás crear sin voz.</p>}
           </Step>
         </ol>
       )}

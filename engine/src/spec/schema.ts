@@ -342,6 +342,21 @@ export const EscenaSchema = z.object({
 });
 
 // ---------------------------------------------------------------- VideoSpec
+// ---------------------------------------------------------------- serie
+export const ROLES_PIEZA = ["portada", "intermedia", "cierre"] as const;
+/** Continuidad de una pieza de serie. Las bandas (`topY`, `bottomY`) quedan fuera del área de contenido: las reserva quien monta el spec. */
+export const SerieSchema = z.object({
+  n: z.number().int().min(1).max(10),
+  total: z.number().int().min(1).max(10),
+  rol: z.enum(ROLES_PIEZA).nullable().default(null),
+  numeracion: z.boolean().default(false),
+  /** Puntos de progreso y «DESLIZA →» (carruseles). */
+  desliza: z.boolean().default(false),
+  margenX: z.number().min(0).max(400),
+  topY: z.number().min(0).max(1920),
+  bottomY: z.number().min(0).max(1920),
+});
+
 const VideoSpecBase = z.object({
   version: z.literal(SPEC_VERSION),
   formato: FormatoSchema,
@@ -355,6 +370,7 @@ const VideoSpecBase = z.object({
   transicion: TransicionSchema.prefault({}),
   inicio: InicioSchema.prefault({}),
   final: FinalSchema.prefault({}),
+  serie: SerieSchema.optional(),
   escenas: z.array(EscenaSchema).min(1).max(40),
 });
 

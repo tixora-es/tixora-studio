@@ -8,6 +8,7 @@ import { checkDesignsDir } from './folders.js';
 import { HttpError } from './http-error.js';
 import { isInside } from './paths.js';
 import { sanitizeSvg, SvgError } from './svg.js';
+import { SERIES_TYPES, seriesOptions } from './video/product.js';
 
 const MAX_DESIGNS = 200;
 const IMAGE_TYPES: Record<string, string> = {
@@ -64,6 +65,12 @@ function summary({ folder, design, errors, samples }: LoadedDesign): DesignSumma
       ...(producto.tiposAdmitidos.includes('video')
         ? { video: { voz: producto.porTipo.video?.voz.admitida === true, musica: Boolean(design.audio.musica) } }
         : {}),
+      series: Object.fromEntries(
+        SERIES_TYPES.flatMap((type) => {
+          const options = seriesOptions(design, type);
+          return options ? [[type, options]] : [];
+        }),
+      ),
     },
   };
 }

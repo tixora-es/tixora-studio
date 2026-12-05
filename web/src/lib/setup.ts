@@ -6,7 +6,9 @@ export function useSetup() {
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.settings });
   const folderOk = settings.data?.designsDirOk === true;
   const designs = useQuery({ queryKey: ['designs'], queryFn: api.designs, enabled: folderOk });
-  const videoDesigns = designs.data?.designs.filter((d) => d.ok && d.info?.video) ?? [];
+  const all = designs.data?.designs ?? [];
+  /** Diseños con los que se puede crear algo (vídeo, historias o carrusel). */
+  const usable = all.filter((d) => d.ok && d.info && (d.info.video || Object.keys(d.info.series ?? {}).length > 0));
   const openai = settings.data?.keys.openai.configured === true;
   const elevenlabs = settings.data?.keys.elevenlabs.configured === true;
   return {
@@ -16,8 +18,9 @@ export function useSetup() {
     openai,
     elevenlabs,
     folderOk,
-    videoDesigns,
+    designs: all,
+    usable,
     /** ElevenLabs solo hace falta si el vídeo lleva voz. */
-    canCreate: openai && folderOk && videoDesigns.length > 0,
+    canCreate: openai && folderOk && usable.length > 0,
   };
 }

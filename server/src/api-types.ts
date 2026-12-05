@@ -1,4 +1,5 @@
 // Contrato de la API, compartido con la web (solo tipos).
+import type { SeriesOptions } from './video/product.js';
 export const PROVIDERS = ['openai', 'elevenlabs'] as const;
 export type Provider = (typeof PROVIDERS)[number];
 
@@ -34,6 +35,17 @@ export interface ApiError {
   error: { code: string; message: string };
 }
 
+export type { SeriesOptions };
+export type Product = 'video' | 'historia' | 'carrusel';
+export type PieceKind = 'imagen' | 'animacion';
+
+export interface PieceView {
+  n: number;
+  tipo: PieceKind;
+  rol: 'portada' | 'intermedia' | 'cierre' | null;
+  salida: string | null;
+}
+
 export interface DesignSummary {
   /** Nombre de la carpeta; identifica el diseño. */
   folder: string;
@@ -51,6 +63,8 @@ export interface DesignSummary {
     colores: string[];
     /** Opciones de vídeo que el diseño admite; ausente si no sirve para vídeos. */
     video?: { voz: boolean; musica: boolean };
+    /** Historias y carruseles que admite, con sus límites. */
+    series?: Partial<Record<'historia' | 'carrusel', SeriesOptions>>;
   };
 }
 
@@ -68,6 +82,10 @@ export interface ProjectView {
   titulo: string | null;
   encargo: string;
   diseno: string;
+  producto: Product;
+  serie: { total: number; formato: PieceKind | 'mixto'; numeracion: boolean } | null;
+  piezas: PieceView[];
+  rehacer: { n: number } | null;
   duracionS: number;
   voz: { id: string } | null;
   musica: boolean;

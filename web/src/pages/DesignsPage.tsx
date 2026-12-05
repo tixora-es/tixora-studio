@@ -41,9 +41,14 @@ function Card({ design }: { design: DesignSummary }) {
         {info.colores.map((color, i) => <span key={i} style={{ background: color }} />)}
       </p>
       <p className="ds-desc">{info.descripcion}</p>
-      {info.video
-        ? <a className="ct-again ds-use" href={`/crear?diseno=${encodeURIComponent(folder)}`}>Crear un vídeo con este diseño →</a>
-        : <p className="ds-meta font-label">Historias y carruseles: próximamente</p>}
+      <p className="ds-uses">
+        {info.video && <a className="ct-again ds-use" href={`/crear?diseno=${encodeURIComponent(folder)}`}>Crear un vídeo con este diseño →</a>}
+        {(['historia', 'carrusel'] as const).filter((type) => info.series?.[type]).map((type) => (
+          <a key={type} className="ct-again ds-use" href={`/crear?producto=${type}&diseno=${encodeURIComponent(folder)}`}>
+            {type === 'historia' ? 'Crear historias' : 'Crear un carrusel'} con este diseño →
+          </a>
+        ))}
+      </p>
     </li>
   );
 }

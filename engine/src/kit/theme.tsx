@@ -50,6 +50,8 @@ export interface ThemeValue {
   ts: (px: number) => number;
   /** `y` donde empiezan los subtítulos cuando van abajo; null si no hay nada que esquivar. */
   subtitulosTop: number | null;
+  /** El logo ocupa la esquina inferior izquierda: el rótulo «Datos de ejemplo» va a la derecha. */
+  logoAbajoIzquierda: boolean;
 }
 
 const ThemeCtx = createContext<ThemeValue | null>(null);
@@ -117,6 +119,7 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
       accentDeep: mix(t.colores.acento, "#000000", 0.22),
       ts: (px: number) => px * t.escalaTexto * u,
       subtitulosTop: banda?.abajo ? banda.top : null,
+      logoAbajoIzquierda: spec.logo.modo !== "nunca" && spec.logo.posicion === "abajo_izquierda",
     };
   }, [spec, width, height]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;

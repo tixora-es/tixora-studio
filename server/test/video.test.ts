@@ -99,6 +99,10 @@ function fakes() {
       onProgress(0.5);
       writeFileSync(outputPath, 'mp4-falso');
     }),
+    still: vi.fn<Renderer['still']>(async ({ spec, outputPath }) => {
+      rendered.push(spec);
+      writeFileSync(outputPath, 'png-falso');
+    }),
   };
   return { planner, voice, renderer, rendered };
 }
@@ -477,7 +481,7 @@ describe('proveedores (fetch simulado)', () => {
 // Opcional (descarga el navegador de render la primera vez): STUDIO_TEST_RENDER=1
 describe.runIf(process.env.STUDIO_TEST_RENDER === '1')('render real', () => {
   it('genera un mp4 corto', async () => {
-    const app = await launch({ ...fakes(), renderer: engineRenderer(1) as ReturnType<typeof fakes>['renderer'] });
+    const app = await launch({ ...fakes(), renderer: engineRenderer(1) as unknown as ReturnType<typeof fakes>['renderer'] });
     const id = await app.create({ duracionS: 8 });
     await app.call('POST', `/projects/${id}/generate`);
     await app.videos.idle();

@@ -10,6 +10,8 @@ import {
 } from '@studio-local/engine/spec';
 import type { Design } from '../design.js';
 import type { Plan } from './plan.js';
+import type { Role, SeriesType } from './product.js';
+import type { Piece } from './series-plan.js';
 import { NarrationTooLongError, type Word } from './types.js';
 
 export interface AssembleInput {
@@ -30,7 +32,7 @@ export const normalizeNarration = (text: string) => text.normalize('NFC').replac
 type Timing = { desdeS: number; hastaS: number };
 
 /** Sin voz: las duraciones pedidas, escaladas a la duración elegida. */
-function timingFromPlan(plan: Plan, design: Design, target: number): Timing[] {
+function timingFromPlan(plan: Pick<Plan, 'escenas'>, design: Design, target: number): Timing[] {
   const sum = plan.escenas.reduce((n, s) => n + s.duracionS, 0);
   const items = plan.escenas.map((s) => ({ duracionS: Math.max(1.5, (s.duracionS * target) / sum) }));
   const total = items.reduce((n, s) => n + s.duracionS, 0);
@@ -39,7 +41,7 @@ function timingFromPlan(plan: Plan, design: Design, target: number): Timing[] {
 }
 
 /** Con voz: cada escena empieza cuando se dice su primera palabra. */
-function timingFromVoice(plan: Plan, design: Design, words: Word[]): Timing[] {
+function timingFromVoice(plan: Pick<Plan, 'escenas'>, design: Design, words: Word[]): Timing[] {
   const starts: number[] = [];
   let index = 0;
   for (const scene of plan.escenas) {
@@ -109,7 +111,22 @@ export function assembleSpec(input: AssembleInput): VideoSpec {
   if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
   if (end + extra() > MAX_DURACION_S) final = { ...final, tipo: 'ninguno', estaticoS: 0 };
 
-  const escenas = plan.escenas.map((scene, i) => ({
+  return buildSpec(input, plan.escenas, times, final, design.formato);
+}
+
+type SpecInput = Pick<AssembleInput, 'design' | 'voice' | 'music' | 'subtitles' | 'media' | 'asset'>;
+
+/** Parte común a vídeos y piezas de serie: diseño, medios, sonido y escenas ya cronometradas. */
+function buildSpec(
+  input: SpecInput,
+  scenes: Plan['escenas'],
+  times: Timing[],
+  final: object & Pick<ReturnType<typeof closing>, 'tipo' | 'estaticoS' | 'duracionS'>,
+  format: Design['formato'],
+  extra: Partial<Pick<VideoSpec, 'zonasSeguras' | 'serie'>> & { stillLogo?: boolean } = {},
+): VideoSpec {
+  const { design, voice, asset } = input;
+  const escenas = scenes.map((scene, i) => ({
     id: `e${i + 1}`,
     componente: scene.componente,
     props: scene.props,
@@ -130,11 +147,14 @@ export function assembleSpec(input: AssembleInput): VideoSpec {
   return parseSpecOrThrow({
     version: 1,
     // El diseño fija lienzo y fps; la duración sale del guion.
-    formato: { ...design.formato, duracionFrames: Math.round(totalS * design.formato.fps) },
+    formato: { ...format, duracionFrames: Math.round(totalS * format.fps) },
     tema: { ...design.tema, fuentes: design.tema.fuentes.map((f) => ({ ...f, src: asset(f.src) })) },
-    zonasSeguras: design.zonasSeguras,
+    zonasSeguras: extra.zonasSeguras ?? design.zonasSeguras,
+    serie: extra.serie,
     logo: {
       ...design.logo,
+      // En una imagen fija, un logo «solo al principio y al final» quedaría a medias.
+      modo: extra.stillLogo && design.logo.modo === 'inicio_final' ? 'todas' : design.logo.modo,
       srcClaro: url(design.logo.srcClaro),
       srcOscuro: url(design.logo.srcOscuro),
       iconoClaro: url(design.logo.iconoClaro),
@@ -155,4 +175,75 @@ export function assembleSpec(input: AssembleInput): VideoSpec {
     final,
     escenas,
   });
+}
+
+export interface PieceInput extends SpecInput {
+  type: SeriesType;
+  piece: Piece;
+  n: number;
+  total: number;
+  role: Role;
+  numbering: boolean;
+  /** Duración de cada clip sin voz. */
+  durationS: number;
+}
+
+/** Duración del montaje de una imagen fija; se fotografía el último fotograma, con todo ya en su sitio. */
+const STILL_S = 6;
+const MIN_MARGIN = 48;
+/** Banda de la numeración más su separación del contenido. */
+const BAND_SPACE = 72;
+
+/** Una pieza de serie: lienzo y zonas seguras del tipo de producto, con sitio propio para la numeración. */
+export function assemblePiece(input: PieceInput): VideoSpec {
+  const { design, piece, type, n, total } = input;
+  const info = design.producto.porTipo[type]!;
+  const image = piece.tipo === 'imagen';
+  const format = {
+    ancho: info.pieza.ancho,
+    alto: info.pieza.alto,
+    fps: info.pieza.fps === 24 || info.pieza.fps === 60 ? info.pieza.fps : 30,
+    duracionFrames: 1,
+    escala: design.formato.escala,
+  } as Design['formato'];
+
+  const { top, bottom, left, right } = info.zonasSeguras;
+  const numeracion = input.numbering && total > 1;
+  const desliza = numeracion && type === 'carrusel';
+  const topY = Math.max(top, MIN_MARGIN);
+  const bottomEdge = Math.max(bottom, MIN_MARGIN);
+  const zonasSeguras = {
+    left,
+    right,
+    top: numeracion ? topY + BAND_SPACE : top,
+    bottom: desliza ? bottomEdge + BAND_SPACE : bottom,
+  };
+  const serie = {
+    n,
+    total,
+    rol: input.role,
+    numeracion,
+    desliza,
+    margenX: Math.max(left, right, MIN_MARGIN),
+    topY,
+    bottomY: format.alto - bottomEdge - MIN_MARGIN,
+  };
+
+  const voice = image ? null : input.voice;
+  const times = image
+    ? [{ desdeS: 0, hastaS: STILL_S }]
+    : voice
+      ? timingFromVoice(piece, design, voice.words)
+      : timingFromPlan(piece, design, input.durationS);
+  const end = times.at(-1)!.hastaS;
+  if (end > MAX_DURACION_S) throw new NarrationTooLongError(end);
+  const final = { ...FinalSchema.parse({}), tipo: 'ninguno' as const, estaticoS: 0 };
+  return buildSpec(
+    { ...input, voice, music: !image && input.music },
+    piece.escenas,
+    times,
+    final,
+    format,
+    { zonasSeguras, serie, stillLogo: image },
+  );
 }

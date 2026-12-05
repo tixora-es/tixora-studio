@@ -1,12 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, LinkButton } from '../components/Button';
 import { ErrorBox, Loading, Page } from '../components/Page';
 import { Progress, StateChip } from '../components/ProjectStatus';
 import { api, type ProjectView } from '../lib/api';
 import { go } from '../lib/nav';
 import { useObjectUrl } from '../lib/object-url';
-import { formatDate, isActive, projectTitle, STATE_LABEL } from '../lib/projects';
+import { formatDate, isActive, PRODUCT_LABEL, projectTitle, STATE_LABEL } from '../lib/projects';
+import { useSetup } from '../lib/setup';
+import { SeriesView } from './SeriesView';
 
 function Player({ project }: { project: ProjectView }) {
   const file = project.salidas.at(-1)!;
@@ -56,10 +58,16 @@ export function VideoPage({ id }: { id: string }) {
   });
   const remove = useMutation({ mutationFn: () => api.removeDraft(id), onSuccess: () => go('/videos') });
   const actionError = action.error ?? remove.error;
+  const { designs } = useSetup();
+  const series = p !== undefined && p.producto !== 'video';
+  const heading = p ? projectTitle(p) : undefined;
+  useEffect(() => {
+    if (heading) document.title = `${heading} · Tixora Studio`;
+  }, [heading]);
 
   if (!p) {
     return (
-      <Page eyebrow="VÍDEO" title="Tu vídeo">
+      <Page eyebrow="PROYECTO" title="Tu proyecto">
         {error ? (
           <ErrorBox title="No se ha podido abrir el proyecto" error={error}>
             <LinkButton onClick={() => refetch()}>Reintentar</LinkButton>
@@ -71,16 +79,22 @@ export function VideoPage({ id }: { id: string }) {
   }
 
   const rows = [
-    ['Diseño', p.diseno],
+    ['Diseño', designs.find((d) => d.folder === p.diseno)?.info?.nombre ?? p.diseno],
     ['Creado', formatDate(p.creado)],
-    ['Duración pedida', `${p.duracionS} s`],
+    ...(p.serie
+      ? [
+          ['Piezas', String(p.serie.total)],
+          ['Tipo de pieza', { imagen: 'Imágenes', animacion: `Clips de ${p.duracionS} s`, mixto: `Imágenes y clips de ${p.duracionS} s` }[p.serie.formato]],
+          ['Numeración', p.serie.numeracion ? 'Sí' : 'No'],
+        ]
+      : [['Duración pedida', `${p.duracionS} s`]]),
     ['Voz', p.voz ? (p.subtitulos ? 'Sí, con subtítulos' : 'Sí') : 'No'],
     ['Adjuntos', p.adjuntos.length ? p.adjuntos.map((a) => a.name).join(', ') : 'Ninguno'],
   ];
 
   return (
     <Page
-      eyebrow="VÍDEO"
+      eyebrow={PRODUCT_LABEL[p.producto].toUpperCase()}
       mainFirst
       title={<span className="vd-title">{projectTitle(p)}</span>}
       aside={
@@ -99,7 +113,7 @@ export function VideoPage({ id }: { id: string }) {
       {isActive(p) && (
         <>
           <h2 className="ct-form-title">{STATE_LABEL[p.estado]}…</h2>
-          <Progress value={p.progreso} label="Progreso del vídeo" />
+          <Progress value={p.progreso} label={series ? 'Progreso de la serie' : 'Progreso del vídeo'} />
           <p className="st-help">
             {p.estado === 'en_cola' ? 'Empezará cuando termine el anterior.' : 'Puedes cerrar esta página: el estudio sigue trabajando mientras esté abierto.'}
           </p>
@@ -109,12 +123,13 @@ export function VideoPage({ id }: { id: string }) {
         </>
       )}
       {p.estado === 'completado' && p.salidas.length > 0 && <Player project={p} />}
+      {series && <SeriesView project={p} />}
       {(p.estado === 'error' || p.estado === 'cancelado') && (
         <>
           {p.estado === 'error'
             ? <ErrorBox title="No se ha podido generar" error={p.error ?? 'Ha fallado la generación.'} />
-            : <p className="ct-success-msg">Has cancelado este vídeo.</p>}
-          <p className="st-help">Al reintentar se aprovechan el guion y la voz ya guardados cuando es posible; si no, vuelve a gastar créditos.</p>
+            : <p className="ct-success-msg">Has cancelado esta generación.</p>}
+          <p className="st-help">Al reintentar se aprovecha lo ya guardado (guion, voz y piezas hechas) cuando es posible; si no, vuelve a gastar créditos.</p>
           <div className="st-actions">
             <Button disabled={action.isPending} onClick={() => action.mutate('retry')}>Reintentar</Button>
             <a className="ct-again" href="/ajustes">Revisar ajustes</a>
@@ -123,9 +138,9 @@ export function VideoPage({ id }: { id: string }) {
       )}
       {p.estado === 'borrador' && (
         <>
-          <p className="ct-success-msg">Este vídeo todavía no se ha generado.</p>
+          <p className="ct-success-msg">Esto todavía no se ha generado.</p>
           <div className="st-actions">
-            <Button disabled={action.isPending || remove.isPending} onClick={() => action.mutate('generate')}>Generar vídeo</Button>
+            <Button disabled={action.isPending || remove.isPending} onClick={() => action.mutate('generate')}>Generar</Button>
             <LinkButton disabled={action.isPending || remove.isPending} onClick={() => remove.mutate()}>Descartar borrador</LinkButton>
           </div>
         </>

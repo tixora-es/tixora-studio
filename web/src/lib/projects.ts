@@ -5,11 +5,14 @@ export const STATE_LABEL: Record<ProjectState, string> = {
   en_cola: 'En cola',
   planificando: 'Escribiendo el guion',
   voz: 'Grabando la voz',
-  renderizando: 'Montando el vídeo',
+  renderizando: 'Montando',
   completado: 'Listo',
   error: 'Con error',
   cancelado: 'Cancelado',
 };
+
+export const PRODUCT_LABEL = { video: 'Vídeo', historia: 'Historias', carrusel: 'Carrusel' } as const;
+export const ROLE_LABEL = { portada: 'Portada', intermedia: 'Intermedia', cierre: 'Cierre' } as const;
 
 export const isActive = (p: Pick<ProjectView, 'estado'>) =>
   ['en_cola', 'planificando', 'voz', 'renderizando'].includes(p.estado);

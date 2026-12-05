@@ -48,6 +48,10 @@ async function blob(url: string, missing: string): Promise<Blob> {
 const project = (id: string) => `/api/projects/${encodeURIComponent(id)}`;
 
 export interface NewProject {
+  producto?: 'historia' | 'carrusel';
+  piezas?: number;
+  formato?: 'imagen' | 'animacion' | 'mixto';
+  numeracion?: boolean;
   encargo: string;
   diseno: string;
   duracionS: number;
@@ -68,6 +72,10 @@ export const api = {
   cancel: (id: string) => request<ProjectView>('POST', `${project(id)}/cancel`),
   retry: (id: string) => request<ProjectView>('POST', `${project(id)}/retry`),
   video: (id: string) => blob(`${project(id)}/video`, 'Vídeo no disponible.'),
+  pieceFile: (id: string, n: number) => blob(`${project(id)}/pieces/${n}/file`, 'Pieza no disponible.'),
+  redoPiece: (id: string, n: number, instrucciones: string) =>
+    request<ProjectView>('POST', `${project(id)}/pieces/${n}/redo`, { instrucciones }),
+  zip: (id: string) => blob(`${project(id)}/zip`, 'Descarga no disponible.'),
   designs: () => request<DesignList>('GET', '/api/designs'),
   designImage: (folder: string, path: string) =>
     blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),

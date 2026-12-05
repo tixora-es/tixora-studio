@@ -1,6 +1,8 @@
 import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import express, { type ErrorRequestHandler, type Express, type RequestHandler } from 'express';
 import { PROVIDERS, type Provider, type SavedKey, type Settings } from './api-types.js';
 import type { ConfigStore } from './config-store.js';
@@ -17,6 +19,7 @@ import { openAiPlanner } from './video/openai.js';
 import { engineRenderer } from './video/renderer.js';
 import { VideoService } from './video/service.js';
 import { PipelineError } from './video/types.js';
+import { zip } from './zip.js';
 
 export const APP_ID = 'tixora-studio-local';
 const TOKEN_PLACEHOLDER = '__STUDIO_TOKEN__';
@@ -194,6 +197,26 @@ export function createApp(deps: AppDeps): Express {
       if (error && !res.headersSent) next(error);
     });
   });
+  const pieceNumber = (value: unknown) => {
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 1 || n > 10) throw new HttpError(404, 'NOT_FOUND', 'Esa pieza no existe.');
+    return n;
+  };
+  api.post('/projects/:id/pieces/:n/redo', async (req, res) => {
+    res.status(202).json(await videos.redo(req.params.id, pieceNumber(req.params.n), req.body));
+  });
+  api.get('/projects/:id/pieces/:n/file', async (req, res, next) => {
+    const { root, file, name } = await videos.piece(req.params.id, pieceNumber(req.params.n));
+    res.attachment(name);
+    res.sendFile(file, { root, cacheControl: false }, (error) => {
+      if (error && !res.headersSent) next(error);
+    });
+  });
+  api.get('/projects/:id/zip', async (req, res) => {
+    const { name, files } = await videos.allPieces(req.params.id);
+    res.attachment(name);
+    await pipeline(Readable.from(zip(files)), res);
+  });
   api.use(() => {
     throw new HttpError(404, 'NOT_FOUND', 'Ruta no encontrada.');
   });
@@ -205,7 +228,12 @@ export function createApp(deps: AppDeps): Express {
     const html = readFileSync(path.join(deps.webDir, 'index.html'), 'utf8');
     res.set('Cache-Control', 'no-store').type('html').send(html.replace(TOKEN_PLACEHOLDER, deps.token));
   });
-  app.use(() => {
+  app.use((req, res) => {
+    // En el navegador, una pantalla con salida en vez de JSON (sin token: no hace falta).
+    if (req.method === 'GET' && req.accepts(['json', 'html']) === 'html') {
+      res.status(404).type('html').send('<!doctype html><html lang="es"><meta charset="utf-8"><title>No encontrado · Tixora Studio</title><h1>Esta página no existe</h1><p><a href="/">Volver al inicio</a></p>');
+      return;
+    }
     throw new HttpError(404, 'NOT_FOUND', 'No encontrado.');
   });
 

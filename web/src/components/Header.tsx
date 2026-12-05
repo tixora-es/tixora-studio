@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Arrow } from './Arrow';
 
 const LINKS = [
-  { href: '/videos', label: 'Vídeos' },
+  { href: '/videos', label: 'Proyectos' },
   { href: '/disenos', label: 'Diseños' },
   { href: '/ajustes', label: 'Ajustes' },
 ];
@@ -11,9 +11,15 @@ export function Header({ current }: { current: string }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     if (!open) return;
+    // Con el menú abierto, el foco no se va a lo que queda tapado.
+    const main = document.querySelector('main');
+    main?.setAttribute('inert', '');
     const close = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
     window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    return () => {
+      main?.removeAttribute('inert');
+      window.removeEventListener('keydown', close);
+    };
   }, [open]);
   const page = (href: string) => (href === current ? 'page' : undefined);
 
@@ -33,7 +39,7 @@ export function Header({ current }: { current: string }) {
             </a>
           ))}
           <a href="/crear" className="nav-cta" aria-current={page('/crear')}>
-            <span>Crear vídeo</span>
+            <span>Crear</span>
             <Arrow />
           </a>
         </nav>

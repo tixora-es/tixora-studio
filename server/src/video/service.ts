@@ -9,21 +9,32 @@ import type { DesignLibrary } from '../library.js';
 import type { SecretStore } from '../secrets.js';
 import { addAttachment } from './attachments.js';
 import { VOICE_ID } from './elevenlabs.js';
-import { generate, type Providers } from './generate.js';
+import { generate, type Job, type Providers } from './generate.js';
+import { MAX_CLIP_S, MIN_CLIP_S, seriesOptions } from './product.js';
+import { generateSeries } from './series-generate.js';
 import { ProjectStore, RUNNING, safeFile, type Project } from './store.js';
 import { PipelineError, type Voice } from './types.js';
 
 /** Tras estas interrupciones bruscas seguidas se da por fallido (evita un bucle de caídas). */
 const MAX_INTERRUPTIONS = 3;
 
-export const NewProject = z.object({
+const common = {
   encargo: z.string().trim().min(5).max(4000),
   diseno: z.string().min(1).max(64),
-  duracionS: z.number().int().min(8).max(60).default(20),
   voz: z.object({ id: z.string().regex(VOICE_ID) }).nullable().default(null),
   musica: z.boolean().default(true),
   subtitulos: z.boolean().default(true),
+};
+const NewVideo = z.object({ ...common, duracionS: z.number().int().min(8).max(60).default(20) });
+const NewSeries = z.object({
+  ...common,
+  producto: z.enum(['historia', 'carrusel']),
+  piezas: z.number().int().min(1).max(10),
+  formato: z.enum(['imagen', 'animacion', 'mixto']),
+  duracionS: z.number().int().min(MIN_CLIP_S).max(MAX_CLIP_S).optional(),
+  numeracion: z.boolean().optional(),
 });
+export const RedoPiece = z.object({ instrucciones: z.string().trim().max(600).default('') });
 
 const isRunning = (p: Project) => (RUNNING as readonly string[]).includes(p.estado);
 
@@ -87,23 +98,83 @@ export class VideoService {
     return (await this.store()).read(id);
   }
 
-  async create(body: unknown): Promise<Project> {
-    const input = NewProject.safeParse(body);
-    if (!input.success) {
-      const field = input.error.issues[0]?.path.join('.') || 'datos';
-      throw new HttpError(400, 'BAD_REQUEST', `Dato no válido: ${field}.`);
+  private parse<T>(schema: z.ZodType<T>, body: unknown): T {
+    const input = schema.safeParse(body);
+    if (input.success) return input.data;
+    const field = input.error.issues[0]?.path.join('.') || 'datos';
+    throw new HttpError(400, 'BAD_REQUEST', `Dato no válido: ${field}.`);
+  }
+
+  /** Valida contra el diseño lo que se va a generar, antes de gastar créditos. */
+  private async designFor(project: Pick<Project, 'diseno' | 'producto' | 'serie' | 'voz'>) {
+    const voice = project.voz !== null;
+    if (project.producto === 'video') return this.videoDesign(project.diseno, voice);
+    const loaded = await this.deps.library.load(project.diseno);
+    if (!loaded?.design || !loaded.dir) throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no existe o tiene errores.');
+    const name = project.producto === 'historia' ? 'historias' : 'carruseles';
+    const options = seriesOptions(loaded.design, project.producto);
+    if (!options) throw new HttpError(400, 'BAD_DESIGN', `Ese diseño no admite ${name}.`);
+    const { total, formato } = project.serie!;
+    if (total < options.min || total > options.max) {
+      throw new HttpError(400, 'BAD_PIECES', `Ese diseño admite entre ${options.min} y ${options.max} piezas en ${name}.`);
     }
-    await this.videoDesign(input.data.diseno, input.data.voz !== null);
+    if (!options.formatos.includes(formato)) throw new HttpError(400, 'BAD_FORMAT', 'Ese diseño no admite ese tipo de pieza.');
+    if (voice && (!options.voz || formato === 'imagen')) {
+      throw new HttpError(400, 'VOICE_NOT_ALLOWED', 'Esas piezas no admiten voz.');
+    }
+    return { design: loaded.design, dir: loaded.dir };
+  }
+
+  async create(body: unknown): Promise<Project> {
+    const producto = (body as { producto?: unknown } | null)?.producto ?? 'video';
+    const base = { titulo: null, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null };
+    if (producto === 'video') {
+      const data = { ...this.parse(NewVideo, body), producto: 'video' as const, serie: null };
+      await this.designFor(data);
+      return (await this.store()).create({ ...data, ...base });
+    }
+    const { piezas, formato, numeracion, duracionS, ...input } = this.parse(NewSeries, body);
+    const serie = { total: piezas, formato, numeracion: numeracion ?? input.producto === 'carrusel' };
+    const { design } = await this.designFor({ ...input, serie });
+    const options = seriesOptions(design, input.producto)!;
     return (await this.store()).create({
-      ...input.data,
-      titulo: null,
-      adjuntos: [],
-      estado: 'borrador',
-      progreso: 0,
-      error: null,
-      cola: null,
-      salidas: [],
+      ...input,
+      serie: { ...serie, numeracion: numeracion ?? options.numeracion },
+      duracionS: duracionS ?? options.duracionS,
+      musica: input.musica && options.musica && formato !== 'imagen',
+      subtitulos: input.subtitulos && input.voz !== null,
+      ...base,
     });
+  }
+
+  /** Rehace una sola pieza: guion nuevo solo de ella; las demás no se tocan. */
+  async redo(id: string, n: number, body: unknown): Promise<Project> {
+    const { instrucciones } = this.parse(RedoPiece, body ?? {});
+    const project = (await this.store()).read(id);
+    if (!project.piezas.some((p) => p.n === n)) throw new HttpError(404, 'NOT_FOUND', 'Esa pieza no existe.');
+    return this.enqueue(id, ['completado', 'error', 'cancelado'], { rehacer: { n, instrucciones, planificado: false } });
+  }
+
+  /** Fichero de una pieza ya hecha. */
+  async piece(id: string, n: number): Promise<{ root: string; file: string; name: string }> {
+    const store = await this.store();
+    const name = store.read(id).piezas.find((p) => p.n === n)?.salida;
+    const root = path.join(store.dir(id), 'salidas');
+    if (!name || !safeFile(root, name)) throw new HttpError(404, 'NOT_FOUND', 'Esa pieza no está hecha.');
+    return { root, file: name, name: `${id}-${name}` };
+  }
+
+  /** Todas las piezas hechas, con nombres ordenados para publicarlas. */
+  async allPieces(id: string): Promise<{ name: string; files: { name: string; path: string }[] }> {
+    const store = await this.store();
+    const project = store.read(id);
+    const root = path.join(store.dir(id), 'salidas');
+    const files = project.piezas.flatMap((p) => {
+      const file = p.salida && safeFile(root, p.salida);
+      return file ? [{ name: `${String(p.n).padStart(2, '0')}${path.extname(file)}`, path: file }] : [];
+    });
+    if (!files.length) throw new HttpError(404, 'NOT_FOUND', 'Este proyecto no tiene piezas hechas.');
+    return { name: `${id}-${project.producto}.zip`, files };
   }
 
   async attach(id: string, name: unknown, body: Readable): Promise<Project> {
@@ -117,15 +188,16 @@ export class VideoService {
     store.remove(id);
   }
 
-  private async enqueue(id: string, from: Project['estado'][]): Promise<Project> {
+  private async enqueue(id: string, from: Project['estado'][], patch: Partial<Project> = {}): Promise<Project> {
     const store = await this.store();
     const project = store.read(id);
     this.requireKey('openai');
     if (project.voz) this.requireKey('elevenlabs');
-    await this.videoDesign(project.diseno, project.voz !== null);
+    await this.designFor(project);
     // Se vuelve a leer: entre las esperas puede haber cambiado.
     if (!from.includes(store.read(id).estado)) throw new HttpError(409, 'BAD_STATE', 'El proyecto no está en un estado que lo permita.');
     const queued = store.update(id, {
+      ...patch,
       estado: 'en_cola',
       progreso: 0,
       error: null,
@@ -149,7 +221,9 @@ export class VideoService {
     if (project.estado !== 'en_cola' && !isRunning(project)) {
       throw new HttpError(409, 'BAD_STATE', 'El proyecto no se está generando.');
     }
-    const cancelled = store.update(id, { estado: 'cancelado', cola: null });
+    // Cancelar un «rehacer» no estropea una serie que ya estaba entera: se queda como estaba.
+    const whole = project.rehacer !== null && project.piezas.every((p) => p.salida !== null);
+    const cancelled = store.update(id, whole ? { estado: 'completado', progreso: 1, rehacer: null, cola: null } : { estado: 'cancelado', cola: null });
     if (this.current?.id === id && this.current.root === store.root) this.current.abort.abort();
     return cancelled;
   }
@@ -239,18 +313,24 @@ export class VideoService {
     try {
       const project = store.read(id);
       report({ estado: 'planificando', progreso: 0.02 });
-      const output = await generate({
+      const job: Job = {
         planner: this.deps.planner,
         voice: this.deps.voice,
         renderer: this.deps.renderer,
         store,
         id,
-        design: await this.videoDesign(project.diseno, project.voz !== null),
+        design: await this.designFor(project),
         key: (provider) => this.requireKey(provider),
         signal: abort.signal,
         report,
-      });
-      report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, output] });
+      };
+      if (project.producto === 'video') {
+        const output = await generate(job);
+        report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, output] });
+      } else {
+        await generateSeries(job);
+        report({ estado: 'completado', progreso: 1, cola: null });
+      }
     } catch (error) {
       if (abort.signal.aborted) {
         // Cancelado: el estado ya está escrito. Cierre de la app: vuelve a la cola sin penalizar.

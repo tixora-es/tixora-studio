@@ -22,6 +22,16 @@ const Attachment = z.object({
 });
 export type Attachment = z.infer<typeof Attachment>;
 
+const PIECE_FILE = /^pieza-\d{2}-v\d{1,4}\.(png|mp4)$/;
+const Piece = z.object({
+  n: z.number().int().min(1).max(10),
+  tipo: z.enum(['imagen', 'animacion']),
+  rol: z.enum(['portada', 'intermedia', 'cierre']).nullable(),
+  /** null hasta que se renderiza. Al rehacer se conserva la anterior hasta tener la nueva. */
+  salida: z.string().regex(PIECE_FILE).nullable().default(null),
+});
+export type ProjectPiece = z.infer<typeof Piece>;
+
 export const ProjectSchema = z.object({
   esquema: z.literal('tixora-proyecto/1'),
   id: z.string().regex(PROJECT_ID),
@@ -30,7 +40,17 @@ export const ProjectSchema = z.object({
   titulo: z.string().max(100).nullable().default(null),
   encargo: z.string().max(4000),
   diseno: z.string().max(64),
-  duracionS: z.number().min(8).max(60),
+  producto: z.enum(['video', 'historia', 'carrusel']).default('video'),
+  /** Vídeo: duración total. Series: duración de cada clip. */
+  duracionS: z.number().min(3).max(60),
+  /** Solo series. */
+  serie: z
+    .object({ total: z.number().int().min(1).max(10), formato: z.enum(['imagen', 'animacion', 'mixto']), numeracion: z.boolean() })
+    .nullable()
+    .default(null),
+  piezas: z.array(Piece).max(10).default([]),
+  /** Pieza que se está rehaciendo; `planificado`: su guion nuevo ya está guardado (no se vuelve a pagar). */
+  rehacer: z.object({ n: z.number().int().min(1).max(10), instrucciones: z.string().max(600), planificado: z.boolean() }).nullable().default(null),
   voz: z.object({ id: z.string().max(60) }).nullable(),
   musica: z.boolean(),
   subtitulos: z.boolean(),

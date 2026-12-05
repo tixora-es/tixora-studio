@@ -6,6 +6,7 @@ import { AudioLayer } from "./kit/audio";
 import { Camara, DesenfoqueMovimiento, Particulas, SimboloGiratorio, camaraDe } from "./kit/efectos";
 import { LogoLayer } from "./kit/logo";
 import { MediosBajo, MediosSobre, planDeMedios } from "./kit/medios-escena";
+import { SerieLayer } from "./kit/serie";
 import { Subtitulos } from "./kit/subtitulos";
 import { AreaOverride, SceneProvider, ThemeProvider, sceneValue, useTheme } from "./kit/theme";
 import { Direccion, EasingTransicion, EstiloTransicion, TipoTransicion, estiloEntrada, estiloSalida } from "./kit/transiciones";
@@ -155,6 +156,7 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
       <OtrosEfectos spec={spec} />
       <Subtitulos spec={spec} />
       <LogoLayer spec={spec} />
+      <SerieLayer spec={spec} />
     </>
   );
   return (

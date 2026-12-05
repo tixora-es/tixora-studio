@@ -26,10 +26,13 @@ const SceneShape = {
 };
 const Closing = z.object({ titular: z.string().min(1).max(80), boton: z.string().min(1).max(40) });
 
+export const SceneSchema = z.object({ componente: z.string(), props: z.record(z.string(), z.unknown()).default({}), ...SceneShape });
+export type Scene = z.infer<typeof SceneSchema>;
+
 export const PlanSchema = z.object({
   titulo: z.string().min(1).max(100),
   escenas: z
-    .array(z.object({ componente: z.string(), props: z.record(z.string(), z.unknown()).default({}), ...SceneShape }))
+    .array(SceneSchema)
     .min(1)
     .max(MAX_SCENES),
   cierre: Closing.optional().describe('Pantalla final de llamada a la acción'),
@@ -47,22 +50,24 @@ export interface PlanContext {
   texts: { name: string; content: string }[];
 }
 
-const availableComponents = (ctx: PlanContext) =>
+export const availableComponents = (ctx: Pick<PlanContext, 'media'>) =>
   Object.values(COMPONENTES_META).filter((c) => c.minMedios <= ctx.media.length);
 
 const jsonSchema = (schema: z.ZodType) => z.toJSONSchema(schema, { io: 'input' }) as Record<string, unknown>;
 
-export function planJsonSchema(ctx: PlanContext): Record<string, unknown> {
-  const variants = availableComponents(ctx).map((c) =>
-    jsonSchema(
-      z.object({ componente: z.literal(c.id), props: z.object({}), ...SceneShape }),
-    ),
-  );
-  availableComponents(ctx).forEach((c, i) => {
-    (variants[i]!.properties as Record<string, unknown>).props = jsonSchema(c.propsSchema);
+/** Escena del catálogo: una variante estricta por componente utilizable. */
+export function sceneItemsJsonSchema(ctx: Pick<PlanContext, 'media'>) {
+  const anyOf = availableComponents(ctx).map((c) => {
+    const variant = jsonSchema(z.object({ componente: z.literal(c.id), props: z.object({}), ...SceneShape }));
+    (variant.properties as Record<string, unknown>).props = jsonSchema(c.propsSchema);
+    return variant;
   });
+  return { anyOf };
+}
+
+export function planJsonSchema(ctx: PlanContext): Record<string, unknown> {
   const root = jsonSchema(z.object({ titulo: z.string(), escenas: z.array(z.unknown()), cierre: Closing.optional() }));
-  (root.properties as Record<string, unknown>).escenas = { type: 'array', items: { anyOf: variants } };
+  (root.properties as Record<string, unknown>).escenas = { type: 'array', items: sceneItemsJsonSchema(ctx) };
   return strictify(root) as Record<string, unknown>;
 }
 
@@ -92,16 +97,10 @@ export function planPrompt(ctx: PlanContext): { system: string; user: string } {
   return { system, user };
 }
 
-export type PlanResult = { ok: true; plan: Plan } | { ok: false; errors: string[] };
-
-export function parsePlan(raw: unknown, ctx: PlanContext): PlanResult {
-  const parsed = PlanSchema.safeParse(dropNulls(raw));
-  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error.issues).slice(0, 12) };
-  const plan = parsed.data;
+/** Valida cada escena contra el catálogo y la normaliza (medios y narración). */
+export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media'>, voice: boolean): string[] {
   const errors: string[] = [];
-  const limit = maxScenes(ctx.durationS);
-  if (plan.escenas.length > limit) errors.push(`escenas: demasiadas para ${ctx.durationS} s (máximo ${limit})`);
-  plan.escenas.forEach((scene, i) => {
+  scenes.forEach((scene, i) => {
     const at = `escenas[${i}]`;
     const component = Object.hasOwn(COMPONENTES_META, scene.componente) ? COMPONENTES_META[scene.componente] : undefined;
     if (!component) return void errors.push(`${at}.componente: no existe`);
@@ -112,9 +111,22 @@ export function parsePlan(raw: unknown, ctx: PlanContext): PlanResult {
     delete scene.props.cambiosS;
     const props = component.propsSchema.safeParse(scene.props);
     if (!props.success) errors.push(...formatIssues(props.error.issues).map((e) => `${at}.props.${e}`));
-    if (ctx.voice && !scene.narracion.trim()) errors.push(`${at}.narracion: falta`);
-    if (!ctx.voice) scene.narracion = '';
+    if (voice && !scene.narracion.trim()) errors.push(`${at}.narracion: falta`);
+    if (!voice) scene.narracion = '';
   });
+  return errors;
+}
+
+export type PlanResult = { ok: true; plan: Plan } | { ok: false; errors: string[] };
+
+export function parsePlan(raw: unknown, ctx: PlanContext): PlanResult {
+  const parsed = PlanSchema.safeParse(dropNulls(raw));
+  if (!parsed.success) return { ok: false, errors: formatIssues(parsed.error.issues).slice(0, 12) };
+  const plan = parsed.data;
+  const errors: string[] = [];
+  const limit = maxScenes(ctx.durationS);
+  if (plan.escenas.length > limit) errors.push(`escenas: demasiadas para ${ctx.durationS} s (máximo ${limit})`);
+  errors.push(...checkScenes(plan.escenas, ctx, ctx.voice));
   const words = plan.escenas.reduce((n, s) => n + s.narracion.split(/\s+/).filter(Boolean).length, 0);
   const maxWords = ctx.maxWords ?? MAX_NARRATION_WORDS;
   if (words > maxWords) errors.push(`narración demasiado larga: ${words} palabras (máximo ${maxWords})`);
