@@ -141,7 +141,9 @@ li.ct-row .ct-again { margin: 0; min-height: 44px; }
 /* Progreso */
 .pr { display: flex; align-items: center; gap: 14px; width: 100%; margin-top: 20px; }
 .pr-track { flex: 1; height: 12px; background: var(--ct-field); border-bottom: 1px solid var(--ct-blue); }
-.pr-fill { height: 100%; background: var(--capsule); transition: width .6s var(--ease-out); }
+.pr-fill { height: 100%; min-width: 24px; background: var(--capsule) linear-gradient(45deg, rgba(255,255,255,.35) 25%, transparent 25% 50%, rgba(255,255,255,.35) 50% 75%, transparent 75%) 0 0 / 24px 24px; transition: width .6s var(--ease-out); animation: pr-move .8s linear infinite; }
+@keyframes pr-move { to { background-position: 24px 0; } }
+@media (prefers-reduced-motion: reduce) { .pr-fill { animation: none; } }
 .pr-n { min-width: 5ch; text-align: right; font-size: 14px; color: var(--ct-blue-t); }
 
 /* Historial */

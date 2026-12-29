@@ -31,10 +31,20 @@ export interface Voice {
   nombre: string;
 }
 
+export interface VoiceCheck {
+  id: string;
+  /** null si no se ha podido verificar. */
+  nombre: string | null;
+  /** Por qué no se ha verificado, o qué queda por comprobar. */
+  aviso: string | null;
+}
+
 export interface VoiceProvider {
   /** Comprueba la clave sin gastar créditos; lanza si el proveedor la rechaza. */
   check?(apiKey: string): Promise<void>;
   list(apiKey: string, signal?: AbortSignal): Promise<Voice[]>;
+  /** Comprueba un ID pegado a mano. Lanza `VoiceRejected` si no se puede usar. */
+  lookup?(apiKey: string, voiceId: string, signal?: AbortSignal): Promise<VoiceCheck>;
   speak(request: { apiKey: string; voiceId: string; text: string; signal: AbortSignal }): Promise<{ audio: Buffer; words: Word[] }>;
 }
 

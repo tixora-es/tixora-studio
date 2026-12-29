@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { Button, LinkButton } from '../components/Button';
+import { Button, ButtonLink, LinkButton } from '../components/Button';
 import { ErrorBox, Loading, Page } from '../components/Page';
 import { Progress, StateChip } from '../components/ProjectStatus';
 import { api, type ProjectView } from '../lib/api';
@@ -152,9 +152,8 @@ export function VideoPage({ id }: { id: string }) {
         <>
           <h2 className="ct-form-title">{STATE_LABEL[p.estado]}…</h2>
           <Progress value={p.progreso} label={series ? 'Progreso de la serie' : 'Progreso del vídeo'} />
-          <p className="st-help">
-            {p.estado === 'en_cola' ? 'Empezará cuando termine el anterior.' : 'Puedes cerrar esta página: el estudio sigue trabajando mientras esté abierto.'}
-          </p>
+          {p.estado === 'en_cola' && <p className="st-help">Empezará cuando termine el anterior.</p>}
+          <p className="st-help">Suele tardar unos minutos. Puedes cerrar esta pestaña; no apagues el equipo ni pares Tixora Studio</p>
           <div className="st-actions">
             <LinkButton disabled={action.isPending} onClick={() => action.mutate('cancel')}>Cancelar la generación</LinkButton>
           </div>
@@ -166,7 +165,7 @@ export function VideoPage({ id }: { id: string }) {
       {(p.estado === 'error' || p.estado === 'cancelado') && (
         <>
           {p.estado === 'error'
-            ? <ErrorBox title="No se ha podido generar" error={p.error ?? 'Ha fallado la generación.'} />
+            ? <ErrorBox title="No se ha podido generar" error={p.error ?? 'Algo ha fallado. Vuelve a intentarlo'} />
             : <p className="ct-success-msg">Has cancelado esta generación.</p>}
           <p className="st-help">Al reintentar se aprovecha lo ya guardado (guion, voz y piezas hechas) cuando es posible; si no, vuelve a gastar créditos.</p>
           <div className="st-actions">
@@ -183,6 +182,9 @@ export function VideoPage({ id }: { id: string }) {
             <LinkButton disabled={action.isPending || remove.isPending} onClick={() => remove.mutate()}>Descartar borrador</LinkButton>
           </div>
         </>
+      )}
+      {['completado', 'error', 'cancelado'].includes(p.estado) && (
+        <div className="st-actions"><ButtonLink href={`/crear?desde=${encodeURIComponent(p.id)}`}>Editar y volver a crear</ButtonLink></div>
       )}
       {p.libre && <FreeDesign project={p} />}
       {actionError && <ErrorBox title="No se ha podido hacer" error={actionError} />}

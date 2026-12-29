@@ -1,17 +1,26 @@
 import { useQuery } from '@tanstack/react-query';
 import { DesignsFolder } from '../components/DesignsFolder';
 import { KeyField } from '../components/KeyField';
+import { NestedDesigns } from '../components/NestedDesigns';
 import { GraphicsChoice } from '../components/GraphicsChoice';
 import { LinkButton } from '../components/Button';
 import { api } from '../lib/api';
+import { useKeyCheck } from '../lib/key-check';
 import { ErrorBox, Loading, Page } from '../components/Page';
 
 export function SettingsPage() {
   const { data, error, refetch } = useQuery({ queryKey: ['settings'], queryFn: api.settings });
 
+  const openai = useKeyCheck('openai', data?.keys.openai.configured === true);
+  const elevenlabs = useKeyCheck('elevenlabs', data?.keys.elevenlabs.configured === true);
+  const keyValue = (configured: boolean, check: typeof openai) =>
+    !configured ? 'Falta la clave' : check.problem ? 'Guardada, pero falla' : check.checking ? 'Comprobando…' : 'Clave guardada';
+  const failing = Boolean(openai.problem ?? elevenlabs.problem);
+  const checking = openai.checking || elevenlabs.checking;
+
   const summary = data && [
-    { label: 'OpenAI', value: data.keys.openai.configured ? 'Clave guardada' : 'Falta la clave' },
-    { label: 'ElevenLabs', value: data.keys.elevenlabs.configured ? 'Clave guardada' : 'Falta la clave' },
+    { label: 'OpenAI', value: keyValue(data.keys.openai.configured, openai) },
+    { label: 'ElevenLabs', value: keyValue(data.keys.elevenlabs.configured, elevenlabs) },
     { label: 'Diseños', value: data.designsDirOk ? 'Carpeta elegida' : 'Falta la carpeta' },
   ];
 
@@ -35,7 +44,7 @@ export function SettingsPage() {
                   ))}
                 </ul>
                 <p className="ct-diag">
-                  <strong>{data.ready ? 'Todo listo.' : 'Privado.'}</strong> Las claves se guardan solo en este equipo, en{' '}
+                  <strong>{failing ? 'Revisa tus claves.' : data.ready && !checking ? 'Todo listo.' : 'Privado.'}</strong> Las claves se guardan solo en este equipo, en{' '}
                   <span className="break-all">{data.configDir}</span>
                 </p>
               </>
@@ -64,6 +73,7 @@ export function SettingsPage() {
                   <div className="ct-form">
                     <DesignsFolder settings={data} />
                   </div>
+                  <NestedDesigns />
                 </div>
                 <div className="st-block">
                   <h2 className="ct-form-title">Escenas 3D</h2>

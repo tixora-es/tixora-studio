@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ButtonLink, LinkButton } from '../components/Button';
 import { api, RequestError, type DesignSummary } from '../lib/api';
 import { ErrorBox, Loading, Page } from '../components/Page';
+import { NestedDesigns } from '../components/NestedDesigns';
 import { Sample } from '../components/Sample';
 
 const TYPES = { video: 'Vídeo', historia: 'Historias', carrusel: 'Carrusel' } as const;
@@ -97,11 +98,12 @@ export function DesignsPage() {
         <ButtonLink href="/disenos/nuevo">Nuevo diseño</ButtonLink>
         <LinkButton onClick={() => refetch()} disabled={isFetching}>Volver a leer la carpeta</LinkButton>
       </div>
+      <NestedDesigns />
       <section className="ds-free" aria-label="Diseño libre">
         <h2>Diseño libre</h2>
         <p className="st-help">
           Sin elegir estilo: al crear, la IA propone colores, tipografía y composición según tu encargo, y puedes guardar el resultado
-          como diseño. Elige «Diseño libre» en <a className="ct-again" href="/crear">Crear</a>.
+          como diseño. Elige «Diseño libre» en <a className="ct-again" href="/crear?diseno=_libre">Crear</a>.
         </p>
       </section>
       {error && (

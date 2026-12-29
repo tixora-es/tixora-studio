@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 // Biblioteca de diseños: `<carpeta>/<id>/diseno.json`. Se lee del disco en cada petición (sin caché ni índice).
 import { lstat, readdir, realpath } from 'node:fs/promises';
 import path from 'node:path';
-import type { DesignList, DesignSummary } from './api-types.js';
+import type { DesignList, DesignSummary, NestedDesigns } from './api-types.js';
 import { DesignFileError, readDesignFile } from './design-files.js';
 import { DESIGN_FILE, loadDesign, type LoadedDesign } from './design.js';
 import { checkDesignsDir } from './folders.js';
@@ -52,6 +52,24 @@ async function locate(chosen: string): Promise<{ root: string; folders: string[]
   return { root: designsDir, folders };
 }
 
+/** Subcarpetas directas que contienen diseños. */
+async function nestedDesigns(chosen: string, inUse: string): Promise<NestedDesigns[]> {
+  const entries = await readdir(chosen, { withFileTypes: true }).catch(() => []);
+  const names = entries
+    .filter((e) => !/^[._$]/.test(e.name) && (e.isDirectory() || e.isSymbolicLink()))
+    .map((e) => e.name)
+    .sort()
+    .slice(0, MAX_DESIGNS);
+  const found: NestedDesigns[] = [];
+  for (const nombre of names) {
+    const ruta = await realpath(path.join(chosen, nombre)).catch(() => null);
+    if (!ruta || !isInside(chosen, ruta)) continue;
+    const total = (await designFolders(ruta)).length;
+    if (total) found.push({ nombre, ruta, total, enUso: ruta === inUse });
+  }
+  return found;
+}
+
 export function summaryOf(loaded: LoadedDesign): DesignSummary {
   return summary(loaded);
 }
@@ -60,6 +78,13 @@ export function summaryOf(loaded: LoadedDesign): DesignSummary {
 function clipInfo({ design, dir }: LoadedDesign) {
   const clip = design && backgroundClip(design);
   return clip ? { fondo: { fichero: clip.file, presente: Boolean(dir) && existsSync(path.join(dir!, ...clip.file.split('/'))) } } : {};
+}
+
+/** El diseño espera un vídeo de fondo que no está en su carpeta, o uno que pone el usuario. */
+function needsBackground(loaded: LoadedDesign): boolean {
+  const clip = clipInfo(loaded).fondo;
+  const base = loaded.design?.recursos.videoBase as { obligatorio?: unknown } | undefined;
+  return (clip !== undefined && !clip.presente) || base?.obligatorio === true;
 }
 
 function summary(loaded: LoadedDesign): DesignSummary {
@@ -86,6 +111,7 @@ function summary(loaded: LoadedDesign): DesignSummary {
               minS: isClipDesign(design) ? MIN_SHORT_S : MIN_VIDEO_S,
               alfa: !voxelStyleOf(design),
               ...clipInfo(loaded),
+              ...(needsBackground(loaded) ? { superposicion: true } : {}),
             },
           }
         : {}),
@@ -137,10 +163,19 @@ export class DesignLibrary {
   }
 
   async list(): Promise<DesignList> {
-    const { root, folders } = await locate(await this.root());
+    const chosen = await this.root();
+    const { root, folders } = await locate(chosen);
     const designs: DesignSummary[] = [];
     for (const folder of folders) designs.push(summary(await loadDesign(root, folder)));
-    return { designs, libre: freeSummary() };
+    const list: DesignList = { designs, libre: freeSummary() };
+    if ((await designFolders(chosen)).length === 0) {
+      const subcarpetas = await nestedDesigns(chosen, root);
+      if (subcarpetas.length) {
+        const projects = await readdir(path.join(chosen, '_proyectos')).catch(() => []);
+        Object.assign(list, { subcarpetas, hayProyectos: projects.length > 0 });
+      }
+    }
+    return list;
   }
 
   /** Dónde se crean los diseños nuevos: la carpeta elegida o, si los diseños están en `disenos/`, esa. */

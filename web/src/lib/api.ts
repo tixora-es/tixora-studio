@@ -1,7 +1,7 @@
 // Único punto de acceso HTTP: añade el token de sesión.
 import type { Draft } from '../../../server/src/design-draft';
 import type {
-  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, VoiceList,
+  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, VoiceCheck, VoiceList,
 } from '../../../server/src/api-types';
 
 export class RequestError extends Error {
@@ -74,6 +74,7 @@ export interface NewProject {
 
 export const api = {
   voices: () => request<VoiceList>('GET', '/api/voices'),
+  checkVoice: (id: string) => request<VoiceCheck>('GET', `/api/voices/${encodeURIComponent(id)}`),
   projects: () => request<ProjectList>('GET', '/api/projects'),
   project: (id: string) => request<ProjectView>('GET', project(id)),
   createProject: (data: NewProject) => request<ProjectView>('POST', '/api/projects', data),
@@ -111,6 +112,7 @@ export const api = {
     blob(`/api/designs/${encodeURIComponent(folder)}/image?path=${encodeURIComponent(path)}`, 'Imagen no disponible.'),
   settings: () => request<Settings>('GET', '/api/settings'),
   saveKey: (provider: Provider, key: string) => request<SavedKey>('PUT', `/api/settings/keys/${provider}`, { key }),
+  checkKey: (provider: Provider) => request<NonNullable<SavedKey['check']>>('GET', `/api/settings/keys/${provider}/check`),
   deleteKey: (provider: Provider) => request<Settings>('DELETE', `/api/settings/keys/${provider}`),
   saveDesignsDir: (path: string, create = false) => request<Settings>('PUT', '/api/settings/designs-dir', { path, create }),
   folders: (path: string) => request<FolderListing>('GET', `/api/folders?path=${encodeURIComponent(path)}`),

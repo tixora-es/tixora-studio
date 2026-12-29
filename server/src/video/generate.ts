@@ -85,6 +85,14 @@ export function planImages(project: Project, dir: string): string[] {
   return images;
 }
 
+/** La IA a veces marca las palabras destacadas como {{así}}: esas llaves saldrían en pantalla. */
+export function sinMarcas(value: unknown): unknown {
+  if (typeof value === 'string') return value.replace(/\{\{|\}\}|\*\*/g, '');
+  if (Array.isArray(value)) return value.map(sinMarcas);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, sinMarcas(v)]));
+}
+
 /** Pide un plan hasta que valide, devolviendo a la IA los errores. */
 export async function askPlan<T>(
   job: Pick<Job, 'planner' | 'key' | 'signal'>,
@@ -97,11 +105,13 @@ export async function askPlan<T>(
     const retry = errors.length ? `\n\nTu plan anterior no era válido. Corrige:\n- ${errors.join('\n- ')}` : '';
     const raw = await job.planner.plan({ ...request, apiKey, user: request.user + retry, signal: job.signal });
     job.signal.throwIfAborted();
-    const result = parse(raw);
+    const result = parse(sinMarcas(raw));
     if (result.ok) return result.plan;
     errors = result.errors.slice(0, 12);
   }
-  throw new PipelineError(`La IA no ha dado un guion válido: ${errors.slice(0, 3).join('; ').slice(0, 300)}`);
+  // El detalle queda en el registro del servidor; en pantalla, solo qué hacer.
+  console.error('Guion no válido:', errors.slice(0, 3).join('; ').slice(0, 300));
+  throw new PipelineError('La IA no ha acertado esta vez. Pulsa Reintentar');
 }
 
 async function makePlan(job: Job, project: Project, dir: string): Promise<Plan> {

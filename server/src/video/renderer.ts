@@ -12,7 +12,7 @@ export function engineRenderer(concurrency = 1, graficos: () => Graficos = () =>
     } catch (error) {
       if (signal.aborted) throw error;
       console.error('Fallo del render:', error instanceof Error ? error.message.split('\n')[0]!.slice(0, 300) : 'desconocido');
-      throw new PipelineError('Ha fallado el render. Comprueba que has ejecutado "npm run setup" y vuelve a intentarlo.');
+      throw new PipelineError('No se ha podido montar el vídeo. Avisa a quien te instaló la app');
     }
   }
   return {

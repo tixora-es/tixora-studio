@@ -166,6 +166,10 @@ export function createApp(deps: AppDeps): Express {
     videos.pump();
     res.json({ ...(await settings()), check } satisfies SavedKey);
   });
+  // La prueba no gasta créditos: así Ajustes no da por buena una clave que ya no funciona.
+  api.get('/settings/keys/:provider/check', async (req, res) => {
+    res.json(await checkKey(provider(req.params.provider)));
+  });
   api.delete('/settings/keys/:provider', async (req, res) => {
     secrets.delete(provider(req.params.provider));
     res.json(await settings());
@@ -226,6 +230,9 @@ export function createApp(deps: AppDeps): Express {
   });
   api.get('/voices', async (_req, res) => {
     res.json({ voices: await videos.voices() });
+  });
+  api.get('/voices/:id', async (req, res) => {
+    res.json(await videos.checkVoice(req.params.id));
   });
   api.get('/projects', async (_req, res) => {
     res.json({ projects: await videos.list() });
@@ -337,7 +344,7 @@ export function createApp(deps: AppDeps): Express {
     res.status(status).json({
       error: {
         code: status === 500 ? 'INTERNAL' : 'BAD_REQUEST',
-        message: status === 500 ? 'Ha ocurrido un error interno.' : 'Petición no válida.',
+        message: status === 500 ? 'Algo ha fallado. Vuelve a intentarlo' : 'Petición no válida.',
       },
     });
   };

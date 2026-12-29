@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from '../lib/zod';
 import { api, RequestError, type Settings } from '../lib/api';
@@ -16,6 +16,8 @@ export function DesignsFolder({ settings }: { settings: Settings }) {
     resolver: zodResolver(schema),
     defaultValues: { path: settings.designsDir ?? '' },
   });
+  // La carpeta también puede cambiar desde fuera del formulario (usar una subcarpeta).
+  useEffect(() => setValue('path', settings.designsDir ?? ''), [settings.designsDir, setValue]);
   const save = useMutation({
     mutationFn: ({ path, create }: { path: string; create?: boolean }) => api.saveDesignsDir(path, create),
     onSuccess: (data) => {

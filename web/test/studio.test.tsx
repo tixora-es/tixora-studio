@@ -45,7 +45,7 @@ function open(path: string, routes: Record<string, Route>) {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><App /></QueryClientProvider>);
   return calls;
 }
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); go.mockClear(); window.history.pushState({}, '', '/'); });
+afterEach(() => { cleanup(); sessionStorage.clear(); vi.unstubAllGlobals(); go.mockClear(); window.history.pushState({}, '', '/'); });
 
 const ok = (json: unknown): Route => () => [200, json];
 
@@ -65,7 +65,7 @@ describe('guía de primer uso', () => {
   it('/crear explica qué falta', async () => {
     open('/crear', { 'GET /api/settings': ok(settings(false, true, true)), 'GET /api/designs': ok(list(design(true))) });
     expect(await screen.findByText('Falta la clave de OpenAI.')).toBeTruthy();
-    expect(screen.queryByLabelText('Qué quieres contar*')).toBeNull();
+    expect(screen.queryByLabelText('¿De qué trata?*')).toBeNull();
   });
 });
 
@@ -89,7 +89,7 @@ describe('sin diseños', () => {
     const calls = open('/crear', {
       ...empty, 'POST /api/projects': () => [201, project('borrador')], 'POST /api/projects/p1/generate': () => [202, project('en_cola')],
     });
-    fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Un vídeo sobre surf' } });
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Un vídeo sobre surf' } });
     expect((screen.getByLabelText('Diseño') as HTMLSelectElement).value).toBe('_libre');
     expect(screen.getByText(/La IA propone colores, tipografía y composición/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
@@ -199,11 +199,11 @@ describe('crear', () => {
     'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list(design(voz))),
   });
   it('solo ofrece lo que el diseño admite y envía el encargo', async () => {
-    const calls = open('/crear', {
+    const calls = open('/crear?diseno=uno', {
       ...base(false), 'POST /api/projects': () => [201, project('borrador')],
       'POST /api/projects/p1/generate': () => [202, project('en_cola')],
     });
-    fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Un vídeo sobre pan' } });
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Un vídeo sobre pan' } });
     expect(screen.queryByLabelText('Con voz')).toBeNull();
     expect(screen.queryByLabelText('Música del diseño')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
@@ -213,12 +213,12 @@ describe('crear', () => {
     });
   });
   it('si falla al generar borra el borrador y conserva lo escrito', async () => {
-    const calls = open('/crear', {
+    const calls = open('/crear?diseno=uno', {
       ...base(false), 'POST /api/projects': () => [201, project('borrador')],
       'POST /api/projects/p1/generate': () => [409, { error: { code: 'NO_KEY', message: 'Falta la clave de OpenAI en Ajustes.' } }],
       'DELETE /api/projects/p1': ok({ ok: true }),
     });
-    const brief = (await screen.findByLabelText('Qué quieres contar*')) as HTMLTextAreaElement;
+    const brief = (await screen.findByLabelText('¿De qué trata?*')) as HTMLTextAreaElement;
     fireEvent.change(brief, { target: { value: 'Un vídeo sobre pan' } });
     fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
     expect(await screen.findByText('Falta la clave de OpenAI en Ajustes.')).toBeTruthy();
@@ -228,7 +228,7 @@ describe('crear', () => {
   });
   it('con voz exige elegirla antes de gastar nada', async () => {
     const calls = open('/crear', { ...base(true), 'GET /api/voices': ok({ voices: [{ id: 'voz_1', nombre: 'Ana' }] }) });
-    fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Un vídeo sobre pan' } });
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Un vídeo sobre pan' } });
     fireEvent.click(screen.getByLabelText('Con voz'));
     await screen.findByText('Ana');
     fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
@@ -299,7 +299,7 @@ describe('historias y carruseles', () => {
       ...base, 'POST /api/projects': () => [201, project('borrador')],
       'POST /api/projects/p1/generate': () => [202, project('en_cola')],
     });
-    fireEvent.change(await screen.findByLabelText('Qué quieres contar*'), { target: { value: 'Cinco consejos' } });
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Cinco consejos' } });
     expect((screen.getByRole('radio', { name: /Vídeo/ }) as HTMLInputElement).disabled).toBe(false);
     expect(screen.queryByLabelText('Con voz')).toBeNull();
     expect(screen.getByText('Los carruseles no llevan audio.')).toBeTruthy();
@@ -318,7 +318,7 @@ describe('historias y carruseles', () => {
   it('historias: la voz se ofrece apagada', async () => {
     open('/crear?producto=historia', base);
     expect(((await screen.findByLabelText('Con voz')) as HTMLInputElement).checked).toBe(false);
-    expect((screen.getByLabelText('Número de piezas') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('Número de piezas') as HTMLInputElement).value).toBe('3');
   });
   it('detalle: piezas con rol, descarga y rehacer una sola', async () => {
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -344,5 +344,113 @@ describe('historias y carruseles', () => {
     await waitFor(() => expect(calls.find((c) => c.method === 'POST')).toMatchObject({
       url: '/api/projects/p1/pieces/2/redo', body: { instrucciones: 'más corta' },
     }));
+  });
+});
+
+describe('voz por su ID', () => {
+  const ID = '21m00Tcm4TlvDq8ikWAM';
+  const base = {
+    'GET /api/settings': ok(settings(true, true, true)), 'GET /api/designs': ok(list(design(true))),
+    'GET /api/voices': ok({ voices: [] }),
+    'POST /api/projects': (): [number, unknown] => [201, project('borrador')],
+    'POST /api/projects/p1/generate': (): [number, unknown] => [202, project('en_cola')],
+  };
+  async function paste(routes: Record<string, Route>) {
+    const calls = open('/crear', routes);
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Un vídeo sobre pan' } });
+    fireEvent.click(screen.getByLabelText('Con voz'));
+    fireEvent.click(screen.getByLabelText('[ Por ID de voz ]'));
+    fireEvent.change(screen.getByLabelText('ID de voz de ElevenLabs*'), { target: { value: ` ${ID} ` } });
+    return calls;
+  }
+  it('enseña el nombre y lo envía como cualquier voz', async () => {
+    const calls = await paste({ ...base, [`GET /api/voices/${ID}`]: ok({ id: ID, nombre: 'Rachel', aviso: null }) });
+    fireEvent.click(screen.getByRole('button', { name: 'Comprobar voz' }));
+    expect(await screen.findByText('Voz: Rachel')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
+    await waitFor(() => expect(go).toHaveBeenCalledWith('/videos/p1'));
+    expect(calls.find((c) => c.method === 'POST')!.body).toMatchObject({ voz: { id: ID } });
+  });
+  it('si la voz no sirve muestra el motivo y no crea nada', async () => {
+    const calls = await paste({
+      ...base, [`GET /api/voices/${ID}`]: () => [422, { error: { code: 'VOICE_NOT_FOUND', message: 'ElevenLabs no encuentra esa voz.' } }],
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Generar vídeo/ }));
+    expect(await screen.findByText('ElevenLabs no encuentra esa voz.')).toBeTruthy();
+    expect(calls.some((c) => c.method === 'POST')).toBe(false);
+  });
+});
+
+describe('diseños en una subcarpeta', () => {
+  it('lo dice y la usa con un clic', async () => {
+    const calls = open('/disenos', {
+      'GET /api/settings': ok(settings(true, true, true)),
+      'GET /api/designs': ok({ ...list(), subcarpetas: [{ nombre: 'disenos', ruta: '/d/disenos', total: 3, enUso: false }] }),
+      'PUT /api/settings/designs-dir': ok(settings(true, true, true)),
+    });
+    expect(await screen.findByText(/La subcarpeta «disenos\/» tiene 3 diseños/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Usar «disenos\/»/ }));
+    await waitFor(() => expect(calls.find((c) => c.method === 'PUT')?.body).toEqual({ path: '/d/disenos', create: false }));
+  });
+});
+
+describe('arreglos para la demo', () => {
+  const ready = { 'GET /api/settings': ok(settings(true, true, true)), 'GET /api/projects': ok({ projects: [] }) };
+  const overlay = { ...design(true), folder: 'capa', info: { ...design(true).info, nombre: 'Capa', video: { voz: true, musica: false, superposicion: true } } };
+
+  it('Crear no propone un diseño que necesita vídeo de fondo', async () => {
+    open('/crear', { ...ready, 'GET /api/designs': ok(list(overlay, design(true))) });
+    expect(((await screen.findByLabelText('Diseño')) as HTMLSelectElement).value).toBe('uno');
+  });
+  it('si solo hay capas, propone el diseño libre', async () => {
+    open('/crear', { ...ready, 'GET /api/designs': ok(list(overlay)) });
+    expect(((await screen.findByLabelText('Diseño')) as HTMLSelectElement).value).toBe('_libre');
+  });
+  it('conserva lo escrito al salir y volver', async () => {
+    const routes = { ...ready, 'GET /api/designs': ok(list(design(true))) };
+    open('/crear', routes);
+    fireEvent.change(await screen.findByLabelText('¿De qué trata?*'), { target: { value: 'Pan de masa madre' } });
+    cleanup();
+    open('/crear', routes);
+    expect(((await screen.findByLabelText('¿De qué trata?*')) as HTMLTextAreaElement).value).toBe('Pan de masa madre');
+  });
+  it('«Editar y volver a crear» abre el formulario relleno', async () => {
+    const failed = project('error', { error: 'x', encargo: 'Lo que pedí', duracionS: 33, voz: { id: 'voz_1' }, subtitulos: true });
+    const routes = { ...ready, 'GET /api/designs': ok(list(design(true))), 'GET /api/projects/p1': ok(failed), 'GET /api/voices': ok({ voices: [{ id: 'voz_1', nombre: 'Ana' }] }) };
+    open('/videos/p1', routes);
+    expect((await screen.findByRole('link', { name: /Editar y volver a crear/ })).getAttribute('href')).toBe('/crear?desde=p1');
+    cleanup();
+    open('/crear?desde=p1', routes);
+    expect(((await screen.findByLabelText('¿De qué trata?*')) as HTMLTextAreaElement).value).toBe('Lo que pedí');
+    expect((screen.getByLabelText('Duración (segundos)') as HTMLInputElement).value).toBe('33');
+    await screen.findByText('Ana');
+    await waitFor(() => expect((screen.getByLabelText('Voz de tu cuenta*') as HTMLSelectElement).value).toBe('voz_1'));
+  });
+  it('quitar una clave pide confirmación', async () => {
+    const calls = open('/ajustes', { ...ready, 'DELETE /api/settings/keys/openai': ok(settings(false, true, true)) });
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Quitar clave' }))[0]!);
+    expect(calls.some((c) => c.method === 'DELETE')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, quitar' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'DELETE')).toBe(true));
+  });
+  it('Ajustes no dice «Todo listo» si la clave falla', async () => {
+    open('/ajustes', {
+      ...ready,
+      'GET /api/settings/keys/openai/check': ok({ ok: true, message: null }),
+      'GET /api/settings/keys/elevenlabs/check': ok({ ok: false, message: 'ElevenLabs bloquea esta conexión.' }),
+    });
+    expect(await screen.findByText('Revisa tus claves.')).toBeTruthy();
+    expect(screen.getByText('Guardada, pero falla')).toBeTruthy();
+    expect(screen.getByText('ElevenLabs bloquea esta conexión.')).toBeTruthy();
+    expect(screen.queryByText('Todo listo.')).toBeNull();
+  });
+  it('elegir un logo lo deja visible al inicio y al final', async () => {
+    URL.createObjectURL ??= () => 'blob:x';
+    URL.revokeObjectURL ??= () => {};
+    open('/disenos/nuevo', { ...ready, 'GET /api/designs': ok(list()) });
+    const mode = (await screen.findByLabelText('Cuándo se ve')) as HTMLSelectElement;
+    expect(mode.value).toBe('nunca');
+    fireEvent.change(screen.getByLabelText('Elegir logo para fondos claros'), { target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] } });
+    expect(mode.value).toBe('inicio_final');
   });
 });

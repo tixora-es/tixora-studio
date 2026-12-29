@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { Button, ButtonLink, LinkButton } from '../components/Button';
 import { ErrorBox, Loading, Page } from '../components/Page';
+import { VoiceById, voiceQuery } from '../components/VoiceById';
 import { Sample } from '../components/Sample';
-import { api, type DesignSummary } from '../lib/api';
+import { api, type DesignSummary, type ProjectView } from '../lib/api';
 import { go } from '../lib/nav';
 import { useSetup } from '../lib/setup';
 import { z } from '../lib/zod';
@@ -45,28 +46,77 @@ const schema = z.object({
   duracionS: z.number().or(z.nan()),
   conVoz: z.boolean(),
   vozId: z.string(),
+  vozModo: z.enum(['cuenta', 'id']),
+  vozManual: z.string(),
   musica: z.boolean(),
   subtitulos: z.boolean(),
   transparente: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
 
-function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
+/** Lo escrito en el formulario sobrevive a cambiar de pantalla (los adjuntos no se pueden guardar). */
+const DRAFT = 'studio:crear';
+
+function loadDraft(): Partial<Values> {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(DRAFT) ?? '{}') as Record<string, unknown>;
+    // Campo a campo y sin los mínimos: un borrador a medias también vale.
+    return Object.fromEntries(Object.entries(schema.shape).flatMap(([name, field]) => {
+      const result = (name === 'encargo' || name === 'diseno' ? z.string() : field).safeParse(saved[name]);
+      return result.success ? [[name, result.data]] : [];
+    }));
+  } catch {
+    return {};
+  }
+}
+
+/** «Editar y volver a crear»: el formulario relleno con lo que pedía un proyecto. */
+const fromProject = (p: ProjectView): Partial<Values> => ({
+  producto: p.producto,
+  diseno: p.diseno,
+  encargo: p.encargo,
+  conVoz: p.voz !== null,
+  vozId: p.voz?.id ?? '',
+  musica: p.musica,
+  subtitulos: p.voz === null || p.subtitulos,
+  transparente: p.transparente === true,
+  ...(p.serie
+    ? { piezas: p.serie.total, formato: p.serie.formato, numeracion: p.serie.numeracion, clipS: p.duracionS }
+    : { duracionS: p.duracionS }),
+});
+
+/** Piezas propuestas: 3 historias o 5 diapositivas, dentro de lo que admite el diseño. */
+const defaultPieces = (product: Product, { min, max }: { min: number; max: number }) =>
+  Math.min(max, Math.max(min, product === 'historia' ? 3 : 5));
+
+function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, copied }: {
   designs: DesignSummary[]; elevenlabs: boolean; initial: string; initialProduct: Product;
+  saved: Partial<Values>;
+  /** El formulario viene de un proyecto anterior. */
+  copied: boolean;
 }) {
   const start = all.find((d) => d.folder === initial)!.info!.series;
   const startOptions = initialProduct === 'video' ? undefined : start?.[initialProduct];
-  const { register, handleSubmit, control, formState: { errors }, setError, setValue, getValues, clearErrors } = useForm<Values>({
+  const { register, handleSubmit, control, formState: { errors, isSubmitting }, setError, setValue, getValues, clearErrors } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', musica: true, subtitulos: true, transparente: false,
-      piezas: startOptions?.min ?? 1, formato: startOptions?.formatos[0] ?? 'animacion', clipS: startOptions?.duracionS ?? 8,
-      numeracion: startOptions?.numeracion ?? false,
-    },
+    defaultValues: (() => {
+      const base: Values = {
+        producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', vozModo: 'cuenta', vozManual: '', musica: true, subtitulos: true, transparente: false,
+        piezas: startOptions ? defaultPieces(initialProduct, startOptions) : 1, formato: startOptions?.formatos[0] ?? 'animacion', clipS: startOptions?.duracionS ?? 8,
+        numeracion: startOptions?.numeracion ?? false,
+      };
+      const kept = { ...saved };
+      // Los ajustes de serie guardados solo valen para el mismo producto y diseño.
+      if (kept.producto !== initialProduct || kept.diseno !== initial) {
+        for (const key of ['piezas', 'formato', 'clipS', 'numeracion'] as const) delete kept[key];
+      }
+      return { ...base, ...kept, producto: initialProduct, diseno: initial };
+    })(),
   });
-  const [product, folder, conVoz, encargo, format, wantsAlpha] = useWatch({
-    control, name: ['producto', 'diseno', 'conVoz', 'encargo', 'formato', 'transparente'],
+  const [product, folder, conVoz, encargo, format, wantsAlpha, voiceMode, manualVoice] = useWatch({
+    control, name: ['producto', 'diseno', 'conVoz', 'encargo', 'formato', 'transparente', 'vozModo', 'vozManual'],
   });
+  const queryClient = useQueryClient();
   const designs = all.filter((d) => supports(d, product));
   const design = designs.find((d) => d.folder === folder) ?? designs[0]!;
   const info = design.info!;
@@ -79,6 +129,20 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
   const musicAllowed = !alpha && (series ? series.musica && clips : info.video!.musica);
   const withVoice = voiceAllowed && elevenlabs && conVoz;
   const voices = useQuery({ queryKey: ['voices'], queryFn: api.voices, enabled: withVoice });
+  const values = useWatch({ control });
+  // Una voz recordada: se vuelve a marcar en la lista o, si no es de la cuenta, pasa a «Por ID».
+  const listed = voices.data?.voices;
+  const listFailed = voices.isError;
+  useEffect(() => {
+    const id = getValues('vozId');
+    if (!id || (!listed && !listFailed)) return;
+    if (listed?.some((v) => v.id === id)) setValue('vozId', id);
+    else {
+      setValue('vozModo', 'id');
+      setValue('vozManual', id);
+      setValue('vozId', '');
+    }
+  }, [listed, listFailed, getValues, setValue]);
   const [files, setFiles] = useState<File[]>([]);
   const [fileMessage, setFileMessage] = useState<string>();
   const [step, setStep] = useState('');
@@ -91,7 +155,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
     clearErrors(['piezas', 'clipS', 'duracionS']);
     const options = nextProduct === 'video' ? undefined : target.info!.series![nextProduct];
     if (!options) return;
-    setValue('piezas', options.min);
+    setValue('piezas', defaultPieces(nextProduct, options));
     setValue('formato', options.formatos[0]!);
     setValue('clipS', options.duracionS);
     setValue('numeracion', options.numeracion);
@@ -132,8 +196,18 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
       }
       return id;
     },
-    onSuccess: (id) => go(`/videos/${id}`),
+    onSuccess: (id) => {
+      sessionStorage.removeItem(DRAFT);
+      go(`/videos/${id}`);
+    },
   });
+  useEffect(() => {
+    if (!create.isSuccess) sessionStorage.setItem(DRAFT, JSON.stringify(values));
+  }, [values, create.isSuccess]);
+  // Ya copiado: recargar no debe volver a pisar lo que se cambie.
+  useEffect(() => {
+    if (copied) window.history.replaceState(null, '', '/crear');
+  }, [copied]);
 
   function addFiles(list: FileList | null) {
     const next = [...files];
@@ -148,7 +222,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
     setFileMessage(message);
   }
 
-  const submit = handleSubmit((values) => {
+  const submit = handleSubmit(async (values) => {
     const outside = (n: number, min: number, max: number) => !Number.isInteger(n) || n < min || n > max;
     if (!series && outside(values.duracionS, minS, 60)) {
       setError('duracionS', { message: `Entre ${minS} y 60 segundos, sin decimales.` });
@@ -162,13 +236,26 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
       setError('clipS', { message: 'Entre 3 y 60 segundos, sin decimales.' });
       return;
     }
-    if (withVoice && !voices.data?.voices.some((v) => v.id === getValues('vozId'))) {
+    let vozId = getValues('vozId');
+    if (withVoice && values.vozModo === 'id') {
+      vozId = values.vozManual.trim();
+      if (!vozId) {
+        setError('vozManual', { message: 'Pega el ID de la voz.' });
+        return;
+      }
+      // Antes de gastar nada: si la voz no sirve, el motivo ya se enseña bajo el campo.
+      try {
+        await queryClient.fetchQuery(voiceQuery(vozId));
+      } catch {
+        return;
+      }
+    } else if (withVoice && !voices.data?.voices.some((v) => v.id === vozId)) {
       setError('vozId', { message: 'Elige una voz.' });
       return;
     }
-    create.mutate(values);
+    create.mutate({ ...values, vozId });
   });
-  const busy = create.isPending || create.isSuccess;
+  const busy = create.isPending || create.isSuccess || isSubmitting;
   const described = (name: keyof Values) =>
     errors[name] ? { 'aria-invalid': true, 'aria-describedby': `f-${name}-err` } : {};
   const fieldError = (name: keyof Values) =>
@@ -211,16 +298,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
               </div>
             </div>
             <div className="ct-fg ct-full">
-              <label htmlFor="f-diseno" className="ct-label font-label">Diseño</label>
-              <select id="f-diseno" className="ct-field ct-select" {...register('diseno', { onChange: (e) => reset(product, e.target.value) })}>
-                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.folder === FREE ? 'Diseño libre: la IA decide el estilo' : d.info!.nombre}</option>)}
-              </select>
-              {design.folder === FREE && (
-                <p className="cr-note">La IA propone colores, tipografía y composición según tu encargo. Al terminar podrás guardarlo como diseño.</p>
-              )}
-            </div>
-            <div className="ct-fg ct-full">
-              <label htmlFor="f-encargo" className="ct-label font-label">Qué quieres contar*</label>
+              <label htmlFor="f-encargo" className="ct-label font-label">¿De qué trata?*</label>
               <textarea
                 id="f-encargo" className="ct-field ct-textarea" rows={6} maxLength={4000}
                 placeholder="Tema, público, datos que deben salir, llamada a la acción…"
@@ -228,6 +306,15 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
               />
               {fieldError('encargo')}
               <p className="cr-count font-label">{encargo.length}/4000</p>
+            </div>
+            <div className="ct-fg ct-full">
+              <label htmlFor="f-diseno" className="ct-label font-label">Diseño</label>
+              <select id="f-diseno" className="ct-field ct-select" {...register('diseno', { onChange: (e) => reset(product, e.target.value) })}>
+                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.folder === FREE ? 'Diseño libre: la IA decide el estilo' : d.info!.nombre}</option>)}
+              </select>
+              {design.folder === FREE && (
+                <p className="cr-note">La IA propone colores, tipografía y composición según tu encargo. Al terminar podrás guardarlo como diseño.</p>
+              )}
             </div>
             {series ? (
               <div className="ct-fg">
@@ -280,7 +367,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
             </div>
             )}
             <div className="ct-fg cr-checks">
-              <span className="ct-label font-label">Sonido</span>
+              <span className="ct-label font-label">Voz</span>
               {voiceAllowed
                 ? <label className="cr-check"><input type="checkbox" disabled={!elevenlabs} {...register('conVoz')} />Con voz</label>
                 : <p className="cr-note">{series ? (product === 'carrusel' ? 'Los carruseles no llevan audio.' : 'Las imágenes no llevan audio.') : alpha ? 'La salida transparente no lleva audio.' : 'Este diseño no admite voz.'}</p>}
@@ -288,11 +375,23 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
                 <p className="cr-note">Falta la clave de ElevenLabs. <a className="ct-again" href="/ajustes">Ponerla</a></p>
               )}
               {withVoice && <label className="cr-check"><input type="checkbox" {...register('subtitulos')} />Subtítulos</label>}
-              {musicAllowed
-                ? <label className="cr-check"><input type="checkbox" {...register('musica')} />Música del diseño</label>
-                : !alpha && (!series || voiceAllowed) && <p className="cr-note">Este diseño no lleva música.</p>}
             </div>
             {withVoice && (
+              <div className="ct-fg ct-full">
+                <div className="se-products" role="radiogroup" aria-label="Cómo elegir la voz">
+                  <label className="se-product font-label"><input type="radio" value="cuenta" {...register('vozModo')} /><span>[ De mi cuenta ]</span></label>
+                  <label className="se-product font-label"><input type="radio" value="id" {...register('vozModo')} /><span>[ Por ID de voz ]</span></label>
+                </div>
+              </div>
+            )}
+            {withVoice && voiceMode === 'id' && (
+              <div className="ct-fg ct-full">
+                <label htmlFor="f-vozManual" className="ct-label font-label">ID de voz de ElevenLabs*</label>
+                <VoiceById value={manualVoice} invalid={Boolean(errors.vozManual)} field={register('vozManual', { onChange: () => clearErrors('vozManual') })} />
+                {fieldError('vozManual')}
+              </div>
+            )}
+            {withVoice && voiceMode === 'cuenta' && (
               <div className="ct-fg ct-full">
                 <label htmlFor="f-vozId" className="ct-label font-label">Voz de tu cuenta*</label>
                 <select id="f-vozId" className="ct-field ct-select" {...described('vozId')} {...register('vozId')}>
@@ -308,8 +407,17 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
                 {voices.data?.voices.length === 0 && <p className="cr-note">Tu cuenta de ElevenLabs no tiene voces.</p>}
               </div>
             )}
+            {(musicAllowed || (!alpha && (!series || voiceAllowed))) && (
+              <div className="ct-fg cr-checks ct-full">
+                <span className="ct-label font-label">Música</span>
+                {musicAllowed
+                  ? <label className="cr-check"><input type="checkbox" {...register('musica')} />Música del diseño</label>
+                  : <p className="cr-note">Este diseño no lleva música.</p>}
+              </div>
+            )}
             <div className="ct-fg ct-full">
               <span className="ct-label font-label">Adjuntos (opcional)</span>
+              {copied && <p className="cr-note">Los adjuntos del proyecto anterior no se copian: añádelos otra vez.</p>}
               <label className="cr-drop">
                 <input
                   type="file" multiple className="cr-file" aria-label="Añadir adjuntos"
@@ -348,6 +456,10 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct }: {
 
 export function CreatePage() {
   const setup = useSetup();
+  const params = new URLSearchParams(window.location.search);
+  const from = params.get('desde');
+  const source = useQuery({ queryKey: ['project', from], queryFn: () => api.project(from!), enabled: from !== null });
+  if (from !== null && source.isLoading) return <Page eyebrow="CREAR" title="Nueva creación"><Loading /></Page>;
   if (setup.loading || !setup.canCreate) {
     return (
       <Page eyebrow="CREAR" title="Nueva creación">
@@ -368,14 +480,23 @@ export function CreatePage() {
       </Page>
     );
   }
-  const params = new URLSearchParams(window.location.search);
-  // El diseño libre va primero en la lista, pero por defecto se propone uno propio si lo hay.
+  const copied = from !== null && source.data !== undefined;
+  const saved = copied ? fromProject(source.data) : loadDraft();
+  // El diseño libre va primero en la lista, pero por defecto se propone uno propio si lo hay y se basta solo.
   const designs = [setup.libre!, ...setup.usable];
   const wanted = designs.find((d) => d.folder === params.get('diseno'));
   const asked = PRODUCTS.find((p) => p.id === params.get('producto'))?.id;
   const fallback = PRODUCTS.find((p) => designs.some((d) => supports(d, p.id)))!.id;
   const own = wanted && PRODUCTS.find((p) => supports(wanted, p.id))?.id;
-  const product = asked && designs.some((d) => supports(d, asked)) ? asked : (own ?? fallback);
-  const initial = wanted && supports(wanted, product) ? wanted : (setup.usable.find((d) => supports(d, product)) ?? setup.libre!);
-  return <CreateForm designs={designs} elevenlabs={setup.elevenlabs} initial={initial.folder} initialProduct={product} />;
+  const remembered = saved.producto && designs.some((d) => supports(d, saved.producto!)) ? saved.producto : undefined;
+  const product = asked && designs.some((d) => supports(d, asked)) ? asked : (own ?? remembered ?? fallback);
+  // Para vídeo solo se propone uno de uso general: sin fondo aparte, con voz, no apaisado y no 3D (tarda mucho más).
+  const standalone = (d: DesignSummary) => {
+    if (!supports(d, product)) return false;
+    const { video, ancho, alto } = d.info!;
+    return product !== 'video' || (!video!.superposicion && video!.voz && video!.alfa !== false && alto >= ancho);
+  };
+  const initial = [wanted, designs.find((d) => d.folder === saved.diseno)].find((d) => d && supports(d, product))
+    ?? setup.usable.find(standalone) ?? setup.libre!;
+  return <CreateForm designs={designs} elevenlabs={setup.elevenlabs} initial={initial.folder} initialProduct={product} saved={saved} copied={copied} />;
 }

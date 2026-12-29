@@ -13,7 +13,7 @@ export function VideosPage() {
     refetchInterval: (query) => (query.state.data?.projects.some(isActive) ? 1500 : false),
   });
   const { designs } = useSetup();
-  const designName = (folder: string) => designs.find((d) => d.folder === folder)?.info?.nombre ?? folder;
+  const designName = (folder: string) => folder === '_libre' ? 'Diseño libre' : designs.find((d) => d.folder === folder)?.info?.nombre ?? folder;
   const noFolder = error instanceof RequestError && error.code === 'NO_DESIGNS_DIR';
 
   return (

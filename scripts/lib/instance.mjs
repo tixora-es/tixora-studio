@@ -1,7 +1,8 @@
 // Utilidades comunes de start/stop/status. Requieren la aplicación instalada.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { describeDesigns } from './designs.mjs';
 import { info } from './ui.mjs';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -25,7 +26,7 @@ export const version = JSON.parse(readFileSync(path.join(root, 'package.json'), 
 function countDesigns(dir) {
   try {
     const { designsDir } = JSON.parse(readFileSync(path.join(dir, 'config.json'), 'utf8'));
-    return readdirSync(designsDir).filter((name) => existsSync(path.join(designsDir, name, 'diseno.json'))).length;
+    return describeDesigns(designsDir);
   } catch {
     return null;
   }

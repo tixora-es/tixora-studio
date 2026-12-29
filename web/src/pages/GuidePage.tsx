@@ -2,7 +2,9 @@ import { useState, type ReactNode } from 'react';
 import { ButtonLink } from '../components/Button';
 import { DesignsFolder } from '../components/DesignsFolder';
 import { KeyField } from '../components/KeyField';
+import { NestedDesigns } from '../components/NestedDesigns';
 import { ErrorBox, Loading, Page } from '../components/Page';
+import { useKeyCheck } from '../lib/key-check';
 import { useSetup } from '../lib/setup';
 
 function Step({ n, title, done, status, children }: { n: number; title: string; done: boolean; status: string; children: ReactNode }) {
@@ -24,8 +26,11 @@ export function GuidePage() {
   const [checkFailed, setCheckFailed] = useState(false);
   const { settings, openai, elevenlabs, folderOk, usable, canCreate } = setup;
   // ElevenLabs es opcional: solo hace falta para las piezas con voz.
-  const keysDone = openai;
-  const keysSaved = openai && elevenlabs;
+  const openaiCheck = useKeyCheck('openai', openai);
+  const elevenCheck = useKeyCheck('elevenlabs', elevenlabs);
+  const failing = [openaiCheck.problem && 'OpenAI', elevenCheck.problem && 'ElevenLabs'].filter(Boolean);
+  const keysDone = openai && failing.length === 0;
+  const keysSaved = openai && elevenlabs && failing.length === 0;
   const folderDone = folderOk;
   const missing = [
     !openai && 'la clave de OpenAI',
@@ -39,7 +44,8 @@ export function GuidePage() {
       lead="Todo se queda en tu equipo. Prepara el estudio una sola vez."
       aside={settings && !setup.loading ? (
         <p className="ct-diag" role="status">
-          <strong>{missing.length ? 'Falta:' : 'Todo listo.'}</strong> {missing.length ? `${missing.join(', ')}.` : 'Ya puedes crear.'}
+          <strong>{missing.length ? 'Falta:' : failing.length ? 'Revisa:' : 'Todo listo.'}</strong>{' '}
+          {missing.length ? `${missing.join(', ')}.` : failing.length ? `la clave de ${failing.join(' y ')} no funciona.` : 'Ya puedes crear.'}
         </p>
       ) : null}
     >
@@ -47,7 +53,7 @@ export function GuidePage() {
       {setup.loading && !setup.error && <Loading />}
       {settings && !setup.loading && (
         <ol className="gd">
-          <Step n={1} title="Pon tus claves" done={keysDone} status={keysDone ? 'Hecho' : 'Pendiente'}>
+          <Step n={1} title="Pon tus claves" done={keysDone} status={keysDone ? 'Hecho' : failing.length ? 'Revisar' : 'Pendiente'}>
             {keysSaved && !checkFailed ? (
               <p className="st-help">OpenAI y ElevenLabs guardadas. <a className="ct-again" href="/ajustes">Cambiar en Ajustes</a></p>
             ) : (
@@ -74,6 +80,7 @@ export function GuidePage() {
                 Puedes crear ya con el «diseño libre» (la IA propone el estilo), crear tus diseños en la app o descomprimir en la carpeta los que tengas.
               </p>
             )}
+            {folderDone && <NestedDesigns />}
             {!folderDone && <div className="ct-form"><DesignsFolder settings={settings} /></div>}
           </Step>
           <Step n={3} title="Crea" done={false} status={canCreate ? 'Disponible' : 'Bloqueado'}>

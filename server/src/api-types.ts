@@ -73,14 +73,28 @@ export interface DesignSummary {
       alfa?: boolean;
       /** Vídeo de fondo opcional que el usuario puede poner en la carpeta del diseño. */
       fondo?: { fichero: string; presente: boolean };
+      /** Capa que se monta sobre un vídeo de fondo que ahora falta: no se propone por defecto. */
+      superposicion?: boolean;
     };
     /** Historias y carruseles que admite, con sus límites. */
     series?: Partial<Record<'historia' | 'carrusel', SeriesOptions>>;
   };
 }
 
+/** Subcarpeta con diseños cuando la carpeta elegida no tiene ninguno propio. */
+export interface NestedDesigns {
+  nombre: string;
+  ruta: string;
+  total: number;
+  /** La app ya está leyendo los diseños de aquí. */
+  enUso: boolean;
+}
+
 export interface DesignList {
   designs: DesignSummary[];
+  subcarpetas?: NestedDesigns[];
+  /** La carpeta elegida ya tiene proyectos: al cambiar de carpeta dejan de verse. */
+  hayProyectos?: boolean;
   /** «Diseño libre»: sin carpeta; la IA propone el estilo al generar. */
   libre: DesignSummary;
 }
@@ -117,6 +131,12 @@ export interface ProjectView {
 
 export interface ProjectList {
   projects: ProjectView[];
+}
+
+export interface VoiceCheck {
+  id: string;
+  nombre: string | null;
+  aviso: string | null;
 }
 
 export interface VoiceList {

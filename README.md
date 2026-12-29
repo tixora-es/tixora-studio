@@ -87,8 +87,8 @@ El registro del servidor es `servidor.log`, en la carpeta de configuración (ver
 
 | Sistema | Qué se ha probado |
 |---|---|
-| **Windows** | El autor ha confirmado la instalación (`npm run setup`) y la interfaz **de la versión anterior**, con `npm start` en primer plano. **No están probados** el arranque en segundo plano, `npm stop`, `npm run status` ni el banner. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
-| **macOS** | **Sin probar** (solo por revisión del código: no usa shell ni rutas propias de Linux) |
+| **Windows** | El autor ha confirmado la instalación (`npm run setup`) y la interfaz **de la versión anterior**, con `npm start` en primer plano. El arranque en segundo plano, `npm run status` y `npm stop` se comprueban en GitHub Actions. Si PowerShell bloquea `npm` por la política de ejecución, usa `npm.cmd` o CMD. No se admiten carpetas de diseños en rutas de red |
+| **macOS** | Instalación, pruebas, arranque y parada comprobados en GitHub Actions. Sin probar a mano ni con render |
 | **Linux** | Instalación, comandos y render probados durante el desarrollo, con OpenAI y ElevenLabs simulados. El navegador de render puede necesitar [bibliotecas del sistema](https://www.remotion.dev/docs/miscellaneous/linux-dependencies) |
 
 **La generación con las API reales de OpenAI y ElevenLabs no está probada en ningún sistema.**
@@ -110,7 +110,7 @@ Abre la URL. La aplicación te guía y no deja generar hasta que esté lo necesa
 **ElevenLabs** (pone la voz; solo hace falta en vídeos con voz)
 1. En [elevenlabs.io](https://elevenlabs.io), abre tu perfil, apartado **API Keys**, y crea una (las actuales empiezan por `sk_`).
 2. Si limitas los permisos, activa al menos **Voices: Read** y **Text to Speech**.
-3. Las voces que verás son las de tu cuenta. En el plan gratuito algunas voces no se pueden usar por API.
+3. Al crear con voz puedes elegir una voz de tu cuenta o pegar su **ID de voz** (la app comprueba que exista y enseña su nombre). Si es de la Voice Library y no la encuentra, añádela antes a «My Voices». En el plan gratuito las voces de la Voice Library no se pueden usar por API.
 
 Al guardar, la clave se comprueba sin gastar créditos (listando modelos o voces). Esa prueba no garantiza que quede saldo ni permiso para generar audio; si algo falla después, el mensaje dice el motivo.
 
@@ -190,7 +190,7 @@ Es una primera versión. Las pruebas usan proveedores simulados: **no se ha veri
 | Maquetas animadas, bucle sin corte y ajustes de estilo | Implementado; parte comprobada a ojo en Linux (no la ola letra a letra ni los sonidos). Las maquetas son genéricas, no copias de ningún original |
 | Escenas voxel generadas por encargo | Implementado; probado con cinco escenas escritas a mano, **no con un modelo real**. GPU sin probar. Las etiquetas pueden tapar texto y el contraste en estudio oscuro es bajo |
 | Carrusel panorámico, clips 16:9, fondo de vídeo, objetos con alfa | Implementado; render real en Linux con guion simulado. Panorama probado con 2 y 5 piezas, no con 10. El fondo de vídeo no se ha renderizado completo; sin vista previa antes de montar; la interfaz de estas piezas no tiene pruebas propias |
-| Instalación, arranque y parada en Windows y macOS | **Sin verificar.** Hay un flujo de [GitHub Actions](.github/workflows/ci.yml) para Ubuntu, Windows y macOS que aún no se ha ejecutado |
+| Instalación, arranque y parada en Windows y macOS | Comprobados de forma automática con [GitHub Actions](.github/workflows/ci.yml) en Ubuntu, Windows y macOS (sin render ni claves reales) |
 
 ## Licencias
 
@@ -206,7 +206,7 @@ npm test
 npm run smoke   # con la app instalada: start, status, stop y una petición a la interfaz
 ```
 
-[`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta `setup`, `typecheck`, `test` y `smoke` en Ubuntu, Windows y macOS. Está escrito pero **no se ha ejecutado todavía**.
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) ejecuta `setup`, `typecheck`, `test` y `smoke` en Ubuntu, Windows y macOS. La última ejecución sobre `main` (5 de diciembre de 2026) pasó en los tres.
 
 Prueba con render real: variable `STUDIO_TEST_RENDER=1` al ejecutar `npm test`. Para ver la salida completa de npm, añade `--loglevel=notice`.
 
@@ -218,6 +218,7 @@ Estructura: `server/` (API y servidor web), `web/` (interfaz React), `engine/` (
 | Ruta (`/api`) | Qué hace |
 |---|---|
 | `GET /voices` | Voces de tu cuenta de ElevenLabs |
+| `GET /voices/:id` | Comprueba un ID de voz pegado a mano: `{ id, nombre, aviso }` |
 | `POST /projects` | `{ encargo, diseno, duracionS?, voz?: { id }, musica?, subtitulos?, producto?: video\|historia\|carrusel, piezas?, formato?: imagen\|animacion\|mixto, numeracion? }` |
 | `POST /projects/:id/pieces/:n/redo` · `GET …/pieces/:n/file` · `GET …/zip` | Rehacer, descargar una pieza o todo en ZIP |
 | `PUT /projects/:id/attachments?name=` | Adjunto binario (png, jpg, webp, mp4, webm, txt, md, csv) |

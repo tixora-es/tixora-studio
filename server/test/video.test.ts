@@ -209,7 +209,7 @@ describe('prompt a vídeo', () => {
     const bad = await app.create();
     await app.call('POST', `/projects/${bad}/generate`);
     await app.videos.idle();
-    expect(projectFile(bad)).toMatchObject({ estado: 'error', error: expect.stringMatching(/guion válido/) });
+    expect(projectFile(bad)).toMatchObject({ estado: 'error', error: 'La IA no ha acertado esta vez. Pulsa Reintentar' });
     expect(f.renderer.render).toHaveBeenCalledTimes(1);
   });
 
@@ -221,7 +221,7 @@ describe('prompt a vídeo', () => {
     const id = await app.create({ voz: { id: 'voz_prueba' } });
     await app.call('POST', `/projects/${id}/generate`);
     await app.videos.idle();
-    expect(projectFile(id)).toMatchObject({ estado: 'error', error: 'Ha fallado la generación.' });
+    expect(projectFile(id)).toMatchObject({ estado: 'error', error: 'Algo ha fallado. Vuelve a intentarlo' });
     expect((await app.call('POST', `/projects/${id}/retry`)).status).toBe(202);
     await app.videos.idle();
     expect(projectFile(id).estado).toBe('completado');

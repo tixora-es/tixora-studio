@@ -11,7 +11,7 @@ import { HttpError } from '../http-error.js';
 import type { DesignLibrary } from '../library.js';
 import type { SecretStore } from '../secrets.js';
 import { addAttachment } from './attachments.js';
-import { VOICE_ID } from './elevenlabs.js';
+import { VOICE_ID, VoiceRejected } from './elevenlabs.js';
 import { proposeDraft } from './design-ai.js';
 import { FREE_DESIGN, FREE_FOLDER, FREE_FORMAT, freeDefaultDesign } from './free-design.js';
 import { generate, PREVIEW_DIR, type Job, type Providers } from './generate.js';
@@ -20,7 +20,7 @@ import { isClipDesign, MIN_SHORT_S, MIN_VIDEO_S } from './special.js';
 import { voxelStyleOf } from './voxel-plan.js';
 import { generateSeries } from './series-generate.js';
 import { ProjectStore, RUNNING, safeDir, safeFile, type Project } from './store.js';
-import { PipelineError, type Voice } from './types.js';
+import { PipelineError, type Voice, type VoiceCheck } from './types.js';
 import { PRODUCT_TYPES } from '../product-schema.js';
 import { lstatSync } from 'node:fs';
 
@@ -85,6 +85,22 @@ export class VideoService {
     try {
       return await this.deps.voice.list(this.requireKey('elevenlabs'));
     } catch (error) {
+      if (error instanceof PipelineError) throw new HttpError(502, 'PROVIDER', error.message);
+      throw error;
+    }
+  }
+
+  /** Un ID de voz pegado a mano: formato y, cuando se puede, existencia y permiso en ElevenLabs. */
+  async checkVoice(id: string): Promise<VoiceCheck> {
+    if (!VOICE_ID.test(id)) {
+      throw new HttpError(400, 'BAD_VOICE', 'Ese ID de voz no es válido: son entre 5 y 60 letras, números, «-» o «_», sin espacios.');
+    }
+    const key = this.requireKey('elevenlabs');
+    if (!this.deps.voice.lookup) return { id, nombre: null, aviso: 'No se puede verificar la voz.' };
+    try {
+      return await this.deps.voice.lookup(key, id);
+    } catch (error) {
+      if (error instanceof VoiceRejected) throw new HttpError(422, error.motivo, error.message);
       if (error instanceof PipelineError) throw new HttpError(502, 'PROVIDER', error.message);
       throw error;
     }
@@ -453,7 +469,7 @@ export class VideoService {
       }
       const known = error instanceof PipelineError || error instanceof HttpError;
       if (!known) console.error('Error al generar:', error instanceof Error ? error.message.slice(0, 300) : 'desconocido');
-      const message = known ? error.message : 'Ha fallado la generación.';
+      const message = known ? error.message : 'Algo ha fallado. Vuelve a intentarlo';
       // Si falla el cambio de una escena, se descarta y las ya revisadas siguen disponibles para montar.
       const current = store.read(id);
       if (current.rehacerEscena && !current.rehacerEscena.planificado && current.vista.length) {

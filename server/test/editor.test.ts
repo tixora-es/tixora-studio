@@ -391,7 +391,7 @@ describe('errores de la IA con mensaje claro', () => {
     const app = await launch(f);
     const res = await app.call('POST', '/designs/suggest', { descripcion: 'Una escuela de surf luminosa' });
     expect(res.status).toBe(502);
-    expect(res.json.error.message).toMatch(/La IA no ha dado un guion válido/);
+    expect(res.json.error.message).toMatch(/La IA no ha acertado esta vez/);
     expect(f.planner.plan).toHaveBeenCalledTimes(3);
   });
 

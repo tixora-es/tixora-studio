@@ -276,7 +276,7 @@ describe('series', () => {
     // Faltan piezas: se reintenta y queda en error sin renderizar nada.
     f.planner.plan.mockResolvedValue({ titulo: 'x', piezas: [{ escenas: [scene('titular', 'solo una')] }] });
     const id = await app.run();
-    expect(projectFile(id)).toMatchObject({ estado: 'error', error: expect.stringMatching(/se esperaban 3/) });
+    expect(projectFile(id)).toMatchObject({ estado: 'error', error: 'La IA no ha acertado esta vez. Pulsa Reintentar' });
     expect(f.planner.plan).toHaveBeenCalledTimes(3);
     expect(f.renderer.still).not.toHaveBeenCalled();
   });

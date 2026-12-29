@@ -77,6 +77,7 @@ export function errorMessage(name: string, status: number, { code = '', permissi
   if (code === 'invalid_api_key') {
     return `${name} no reconoce la clave. Cópiala entera (o crea una nueva) y guárdala en Ajustes.`;
   }
+  if (code === 'ip_not_allowed') return `${name} bloquea esta conexión. Quita la restricción de IP de la clave o desactiva la VPN`;
   if (permission === 'voices_read') {
     return `La clave de ${name} es válida, pero le falta el permiso «voices_read». En elevenlabs.io, edita la clave y activa Voices: Read.`;
   }

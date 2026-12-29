@@ -58,7 +58,7 @@ export function tokenGuard(token: string): RequestHandler {
     }
     const given = Buffer.from(String(req.headers[TOKEN_HEADER] ?? ''));
     if (given.length !== expected.length || !timingSafeEqual(given, expected)) {
-      return next(new HttpError(403, 'BAD_TOKEN', 'La sesión ha caducado. Recarga la página.'));
+      return next(new HttpError(403, 'BAD_TOKEN', 'Tixora Studio se ha reiniciado. Recarga la página'));
     }
     next();
   };

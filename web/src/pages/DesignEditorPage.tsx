@@ -132,6 +132,11 @@ function EditorForm({ initial, folder: initialFolder, isNew }: { initial: Draft;
     resolver: zodResolver(schema), defaultValues: toValues(initial),
   });
   const values = useWatch({ control }) as Values;
+  /** Quien elige un logo quiere verlo: deja de estar en «No mostrar». */
+  const pickLogo = (set: (file: File) => void) => (file: File) => {
+    set(file);
+    if (getValues('logoModo') === 'nunca') setValue('logoModo', 'inicio_final');
+  };
   const refs = { fonts, claro, oscuro, musica };
   useUploadedFonts(folder, fonts);
   const logoUrl = useFileUrl(folder, claro ?? oscuro);
@@ -335,8 +340,8 @@ function EditorForm({ initial, folder: initialFolder, isNew }: { initial: Draft;
               <input id="e-logoNombre" className="ct-field" autoComplete="off" maxLength={40} {...described('logoNombre')} {...register('logoNombre')} />
               {problem('logoNombre')}
             </div>
-            <FileRow label="Logo para fondos claros" value={claro} accept=".svg,.png,.jpg,.jpeg,.webp" onPick={setClaro} onClear={() => setClaro(null)} note="SVG, PNG, JPG o WebP. Máximo 2 MB." />
-            <FileRow label="Logo para fondos oscuros" value={oscuro} accept=".svg,.png,.jpg,.jpeg,.webp" onPick={setOscuro} onClear={() => setOscuro(null)} note="Si falta, se deriva del otro." />
+            <FileRow label="Logo para fondos claros" value={claro} accept=".svg,.png,.jpg,.jpeg,.webp" onPick={pickLogo(setClaro)} onClear={() => setClaro(null)} note="SVG, PNG, JPG o WebP. Máximo 2 MB." />
+            <FileRow label="Logo para fondos oscuros" value={oscuro} accept=".svg,.png,.jpg,.jpeg,.webp" onPick={pickLogo(setOscuro)} onClear={() => setOscuro(null)} note="Si falta, se deriva del otro." />
             <div className="ct-fg">
               <label htmlFor="e-logoModo" className="ct-label font-label">Cuándo se ve</label>
               <select id="e-logoModo" className="ct-field ct-select" {...register('logoModo')}>{Object.entries(LOGO_MODES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>

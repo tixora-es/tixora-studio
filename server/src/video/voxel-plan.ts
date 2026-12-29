@@ -59,11 +59,46 @@ export const VoxelSceneItem = z.object({
 
 export const voxelItemJsonSchema = () => z.toJSONSchema(VoxelSceneItem, { io: 'input' }) as Record<string, unknown>;
 
+const CON_TEXTO = new Set(['pantalla', 'movil', 'panel', 'documento']);
+
+/** Recorta por palabras; una palabra más larga que el hueco se corta. */
+function acortar(texto: string, max: number): string {
+  const limpio = texto.trim();
+  if (limpio.length <= max) return limpio;
+  const corte = limpio.slice(0, max + 1);
+  const espacio = corte.lastIndexOf(' ');
+  return (espacio > 0 ? corte.slice(0, espacio) : limpio.slice(0, max)).trim();
+}
+
+/**
+ * La salida estructurada no transmite los largos máximos y la IA los incumple: los textos que sobran se
+ * recortan o se quitan aquí en vez de tirar el guion entero.
+ */
+export function ajustarTextos(escena: unknown): unknown {
+  if (!escena || typeof escena !== 'object') return escena;
+  const { objetos, etiquetas } = escena as { objetos?: unknown; etiquetas?: unknown };
+  const out: Record<string, unknown> = { ...escena };
+  if (Array.isArray(objetos))
+    out.objetos = objetos.map((o: unknown) => {
+      if (!o || typeof o !== 'object' || !('lineas' in o)) return o;
+      const { lineas, ...resto } = o as Record<string, unknown>;
+      if (!CON_TEXTO.has(String(resto.modelo)) || !Array.isArray(lineas)) return resto;
+      const cortas = lineas.map((l) => acortar(String(l), LIMITES.textoLinea)).filter(Boolean).slice(0, LIMITES.lineas);
+      return cortas.length ? { ...resto, lineas: cortas } : resto;
+    });
+  if (Array.isArray(etiquetas))
+    out.etiquetas = etiquetas.slice(0, LIMITES.etiquetas).map((e: unknown) => {
+      const texto = (e as { texto?: unknown } | null)?.texto;
+      return typeof texto === 'string' ? { ...(e as object), texto: acortar(texto, LIMITES.textoEtiqueta) } : e;
+    });
+  return out;
+}
+
 /** Convierte una escena de la IA en una escena del guion; lo que ya viene convertido (plan guardado) pasa igual. */
 export function fromVoxelScene(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || 'componente' in raw || !('escena' in raw)) return raw;
   const { narracion, duracionS, escena, etiqueta, titular, destacadas, tarjeta } = raw as Record<string, unknown>;
-  const props = Object.fromEntries(Object.entries({ escena, etiqueta, titular, destacadas, tarjeta }).filter(([, v]) => v !== undefined));
+  const props = Object.fromEntries(Object.entries({ escena: ajustarTextos(escena), etiqueta, titular, destacadas, tarjeta }).filter(([, v]) => v !== undefined));
   return { componente: 'escena_voxel', props, narracion, duracionS, fondo: 'fondo', medios: [] };
 }
 
@@ -93,7 +128,8 @@ export function voxelRules(ctx: VoxelContext): string[] {
     `Colores (solo estos): ${COLORES_VOXEL.join(', ')}.`,
     '',
     'OBJETOS. `sobre` = id del objeto en el que apoya (la altura se calcula sola; su x,z deben caer dentro de él). `flota` + `y` para elementos en el aire.',
-    '`giro` en grados (0 = de frente a la cámara). Los objetos no pueden solaparse. `lineas` = texto muy corto en pantalla, movil, panel o documento.',
+    '`giro` en grados (0 = de frente a la cámara). Los objetos no pueden solaparse. `lineas` = texto muy corto, SOLO en los modelos pantalla, movil, panel o documento (nunca en un modelo tuyo).',
+    `TEXTOS: como mucho ${LIMITES.lineas} líneas de ${LIMITES.textoLinea} caracteres cada una; etiquetas de ${LIMITES.textoEtiqueta} caracteres.`,
     'Animaciones: aparecer, flotar, girar, saltar, latir, mover (con `hacia`). `desde` es la fracción (0-1) de la escena.',
     '',
     'CÁMARA. Planos con `desde` (el primero en 0), `mirar` (ids; vacío = todo), `giro` (-55..55), `altura` (grados) y `zoom`. La distancia se calcula sola.',
