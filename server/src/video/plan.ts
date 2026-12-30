@@ -60,6 +60,8 @@ export interface PlanContext {
   texts: { name: string; content: string }[];
   /** Diseño voxel: las escenas son maquetas 3D inventadas por la IA. */
   voxel?: VoxelContext;
+  /** Último intento o guion ya aceptado: los defectos de colocación voxel no lo invalidan. */
+  tolerante?: boolean;
   /** Carrusel panorámico: cada pieza es un tramo del mismo lienzo. */
   panorama?: boolean;
   /** Clip suelto (cabecera, cartel, diagrama): sin cierre añadido. */
@@ -128,7 +130,7 @@ export function planPrompt(ctx: PlanContext): { system: string; user: string } {
 }
 
 /** Valida cada escena contra el catálogo y la normaliza (medios y narración). */
-export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media' | 'voxel' | 'panorama' | 'transparent'>, voice: boolean): string[] {
+export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media' | 'voxel' | 'panorama' | 'transparent' | 'tolerante'>, voice: boolean): string[] {
   const errors: string[] = [];
   scenes.forEach((scene, i) => {
     const at = `escenas[${i}]`;
@@ -148,7 +150,7 @@ export function checkScenes(scenes: Scene[], ctx: Pick<PlanContext, 'media' | 'v
     delete scene.props.cambiosS;
     const props = component.propsSchema.safeParse(scene.props);
     if (!props.success) errors.push(...formatIssues(props.error.issues).map((e) => `${at}.props.${e}`));
-    else if (ctx.voxel) errors.push(...voxelSceneErrors(scene.props.escena, ctx.voxel).map((e) => `${at}.escena.${e}`));
+    else if (ctx.voxel) errors.push(...voxelSceneErrors(scene.props.escena, ctx.voxel, ctx.tolerante).map((e) => `${at}.escena.${e}`));
     if (voice && !scene.narracion.trim()) errors.push(`${at}.narracion: falta`);
     if (!voice) scene.narracion = '';
   });

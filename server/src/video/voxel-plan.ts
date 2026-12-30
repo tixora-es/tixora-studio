@@ -70,6 +70,23 @@ function acortar(texto: string, max: number): string {
   return (espacio > 0 ? corte.slice(0, espacio) : limpio.slice(0, max)).trim();
 }
 
+/** Los ids solo admiten minúsculas, números y _; la IA escribe «Pan-Masa» o «báscula». */
+const idSeguro = (id: unknown) =>
+  typeof id === 'string'
+    ? id.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9_]+/g, '_').slice(0, 24)
+    : id;
+
+const CAMPOS_ID = new Set(['id', 'modelo', 'sobre', 'objeto', 'de', 'a', 'desdeObjeto', 'hasta']);
+
+/** Aplica `idSeguro` a definiciones y referencias por igual, para que sigan coincidiendo. */
+export function ajustarIds(value: unknown, campo = ''): unknown {
+  if (Array.isArray(value)) return value.map((v) => ajustarIds(v, campo === 'mirar' || campo === 'conexiones' ? campo : ''));
+  if (value && typeof value === 'object')
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ajustarIds(v, k)]));
+  // `desde` es una fracción numérica: idSeguro solo toca cadenas.
+  return CAMPOS_ID.has(campo) || campo === 'mirar' || campo === 'conexiones' ? idSeguro(value) : value;
+}
+
 /**
  * La salida estructurada no transmite los largos máximos y la IA los incumple: los textos que sobran se
  * recortan o se quitan aquí en vez de tirar el guion entero.
@@ -94,15 +111,71 @@ export function ajustarTextos(escena: unknown): unknown {
   return out;
 }
 
+/**
+ * Arregla lo que no merece tirar el guion: números fuera de rango, listas largas y objetos de un modelo que no
+ * existe (con todo lo que los nombraba).
+ */
+export function repararEscena(escena: unknown): unknown {
+  if (!escena || typeof escena !== 'object') return escena;
+  const out = structuredClone(escena) as Record<string, any>;
+  if (Array.isArray(out.objetos)) {
+    const propios = new Set((Array.isArray(out.modelos) ? out.modelos : []).map((m: any) => m?.id));
+    const existe = (o: any) => Object.hasOwn(LIBRERIA, String(o?.modelo)) || propios.has(o?.modelo);
+    const fuera = new Set(out.objetos.filter((o: any) => !existe(o)).map((o: any) => o?.id));
+    if (fuera.size && out.objetos.length - fuera.size >= LIMITES.objetos[0]) {
+      const vive = (id: unknown) => !fuera.has(id);
+      out.objetos = out.objetos.filter((o: any) => vive(o?.id)).map((o: any) => (o?.sobre && !vive(o.sobre) ? { ...o, sobre: undefined } : o));
+      if (Array.isArray(out.camara)) out.camara = out.camara.map((p: any) => (Array.isArray(p?.mirar) ? { ...p, mirar: p.mirar.filter(vive) } : p));
+      if (Array.isArray(out.etiquetas)) out.etiquetas = out.etiquetas.filter((e: any) => vive(e?.objeto));
+      if (Array.isArray(out.conexiones)) out.conexiones = out.conexiones.filter((c: any) => vive(c?.de) && vive(c?.a));
+      if (Array.isArray(out.luces?.acentos)) out.luces.acentos = out.luces.acentos.filter((a: any) => vive(a?.objeto));
+    } else if (fuera.size) {
+      // Con tan pocos objetos no se puede quitar ninguno: se sustituye por un mueble neutro de la biblioteca.
+      out.objetos = out.objetos.map((o: any) => (fuera.has(o?.id) ? { ...o, modelo: 'mostrador' } : o));
+    }
+  }
+  // Cámara, etiquetas, haces y luces que nombran un objeto que no está: se quitan esas referencias.
+  if (Array.isArray(out.objetos)) {
+    const ids = new Set(out.objetos.map((o: any) => o?.id));
+    const vive = (id: unknown) => ids.has(id);
+    if (Array.isArray(out.camara)) out.camara = out.camara.map((p: any) => (Array.isArray(p?.mirar) ? { ...p, mirar: p.mirar.filter(vive) } : p));
+    if (Array.isArray(out.etiquetas)) out.etiquetas = out.etiquetas.filter((e: any) => vive(e?.objeto));
+    if (Array.isArray(out.conexiones)) out.conexiones = out.conexiones.filter((c: any) => vive(c?.de) && vive(c?.a));
+    if (Array.isArray(out.luces?.acentos)) out.luces.acentos = out.luces.acentos.filter((l: any) => vive(l?.objeto));
+  }
+  const check = EscenaVoxelSchema.safeParse(out);
+  if (check.success) return out;
+  for (const issue of check.error.issues as any[]) {
+    if (issue.code !== 'too_big' && issue.code !== 'too_small') continue;
+    const last = issue.path.at(-1);
+    const parent = issue.path.slice(0, -1).reduce((node: any, key: any) => node?.[key], out);
+    if (last === undefined || !parent) continue;
+    const value = parent[last];
+    if (typeof value === 'number') parent[last] = issue.code === 'too_big' ? issue.maximum : issue.minimum;
+    else if (Array.isArray(value) && issue.code === 'too_big') parent[last] = value.slice(0, Number(issue.maximum));
+  }
+  return out;
+}
+
 /** Convierte una escena de la IA en una escena del guion; lo que ya viene convertido (plan guardado) pasa igual. */
 export function fromVoxelScene(raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || 'componente' in raw || !('escena' in raw)) return raw;
   const { narracion, duracionS, escena, etiqueta, titular, destacadas, tarjeta } = raw as Record<string, unknown>;
-  const props = Object.fromEntries(Object.entries({ escena: ajustarTextos(escena), etiqueta, titular, destacadas, tarjeta }).filter(([, v]) => v !== undefined));
-  return { componente: 'escena_voxel', props, narracion, duracionS, fondo: 'fondo', medios: [] };
+  const props = Object.fromEntries(Object.entries({ escena: repararEscena(ajustarTextos(ajustarIds(escena))), etiqueta, titular, destacadas, tarjeta }).filter(([, v]) => v !== undefined));
+  const segundos = typeof duracionS === 'number' ? Math.min(15, Math.max(1, duracionS)) : duracionS;
+  return { componente: 'escena_voxel', props, narracion, duracionS: segundos, fondo: 'fondo', medios: [] };
 }
 
-export const voxelSceneErrors = (escena: unknown, ctx: VoxelContext): string[] => validarEscena(escena, ctx);
+/**
+ * Defectos de aspecto (roces, textos algo tapados, objetos en el aire). Se le devuelven a la IA para que los corrija,
+ * pero si no lo consigue no se tira el guion: cada escena se revisa a la vista y se puede rehacer.
+ */
+const SOLO_ASPECTO = /se solapan|solapados|oclusión|tapa el|texto tapado|texto ilegible|fuera del plano|en el aire|flotan|no puede flotar|«flota» y «sobre»|tapado|no se ve|punto más bajo|sin unirse/;
+
+export function voxelSceneErrors(escena: unknown, ctx: VoxelContext, tolerante = false): string[] {
+  const errors = validarEscena(escena, ctx);
+  return tolerante ? errors.filter((e) => !SOLO_ASPECTO.test(e)) : errors;
+}
 
 /** Instrucciones de la parte voxel: comunes a vídeos y series. */
 export function voxelRules(ctx: VoxelContext): string[] {

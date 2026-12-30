@@ -38,7 +38,7 @@ const save = (dir: string, plan: SeriesPlan) => writeAtomic(path.join(dir, PLAN_
 
 function savedPlan(dir: string, ctx: SeriesContext): SeriesPlan | null {
   // El tope de palabras de un reintento no invalida las piezas ya escritas.
-  const result = parseSeries(readJsonFile(dir, PLAN_FILE), { ...ctx, maxWords: undefined }, ctx.roles.map((_, i) => i + 1));
+  const result = parseSeries(readJsonFile(dir, PLAN_FILE), { ...ctx, maxWords: undefined, tolerante: true }, ctx.roles.map((_, i) => i + 1));
   return result.ok ? result.plan : null;
 }
 
@@ -46,8 +46,8 @@ async function request(job: Job, project: Project, dir: string, ctx: SeriesConte
   job.report({ estado: 'planificando', progreso: project.piezas.filter((p) => p.salida).length / ctx.total });
   const { system, user } = seriesPrompt(ctx, redo);
   const maxTokens = ctx.voxel ? VOXEL_MAX_TOKENS : undefined;
-  return askPlan(job, { system, user, images: planImages(project, dir), schema: seriesJsonSchema(ctx), maxTokens }, (raw) =>
-    parseSeries(raw, ctx, positions),
+  return askPlan(job, { system, user, images: planImages(project, dir), schema: seriesJsonSchema(ctx), maxTokens }, (raw, ultimo) =>
+    parseSeries(raw, { ...ctx, tolerante: ultimo }, positions),
   );
 }
 

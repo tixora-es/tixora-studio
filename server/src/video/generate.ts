@@ -97,7 +97,7 @@ export function sinMarcas(value: unknown): unknown {
 export async function askPlan<T>(
   job: Pick<Job, 'planner' | 'key' | 'signal'>,
   request: { system: string; user: string; images: string[]; schema: Record<string, unknown>; maxTokens?: number },
-  parse: (raw: unknown) => { ok: true; plan: T } | { ok: false; errors: string[] },
+  parse: (raw: unknown, ultimo: boolean) => { ok: true; plan: T } | { ok: false; errors: string[] },
 ): Promise<T> {
   const apiKey = job.key('openai');
   let errors: string[] = [];
@@ -105,7 +105,7 @@ export async function askPlan<T>(
     const retry = errors.length ? `\n\nTu plan anterior no era válido. Corrige:\n- ${errors.join('\n- ')}` : '';
     const raw = await job.planner.plan({ ...request, apiKey, user: request.user + retry, signal: job.signal });
     job.signal.throwIfAborted();
-    const result = parse(sinMarcas(raw));
+    const result = parse(sinMarcas(raw), attempt === MAX_PLAN_ATTEMPTS - 1);
     if (result.ok) return result.plan;
     errors = result.errors.slice(0, 12);
   }
@@ -118,7 +118,7 @@ async function makePlan(job: Job, project: Project, dir: string): Promise<Plan> 
   const context = planContext(job, project, dir);
   const saved = readJsonFile(dir, PLAN_FILE);
   if (saved) {
-    const result = parsePlan(saved, context);
+    const result = parsePlan(saved, { ...context, tolerante: true });
     if (result.ok) return result.plan;
   }
 
@@ -127,7 +127,7 @@ async function makePlan(job: Job, project: Project, dir: string): Promise<Plan> 
   rmSync(path.join(dir, VOICE_WORDS), { force: true });
   const { system, user } = planPrompt(context);
   const request = { system, user, images: planImages(project, dir), schema: planJsonSchema(context), maxTokens: context.voxel ? VOXEL_MAX_TOKENS : undefined };
-  const plan = await askPlan(job, request, (raw) => parsePlan(raw, context));
+  const plan = await askPlan(job, request, (raw, ultimo) => parsePlan(raw, { ...context, tolerante: ultimo }));
   // Un guion nuevo se vuelve a revisar.
   job.report({ aprobado: false, vista: [], rehacerEscena: null });
   writeAtomic(path.join(dir, PLAN_FILE), `${JSON.stringify(plan, null, 2)}\n`);
@@ -268,12 +268,13 @@ async function redoScene(job: Job, project: Project, dir: string, plan: Plan): P
     redo.instrucciones ? `Cambios pedidos:\n${redo.instrucciones}` : 'Propón una composición claramente distinta.',
   ].join('\n\n');
   const schema = strictify({ type: 'object', properties: { escenas: { type: 'array', items: voxelItemJsonSchema() } }, required: ['escenas'] }) as Record<string, unknown>;
-  const scene = await askPlan(job, { system, user, images: [], schema, maxTokens: VOXEL_MAX_TOKENS }, (raw) => {
+  const scene = await askPlan(job, { system, user, images: [], schema, maxTokens: VOXEL_MAX_TOKENS }, (raw, ultimo) => {
     const answer = voxelPlan(raw) as { escenas?: object[] } | null;
     if (answer?.escenas?.length !== 1) return { ok: false, errors: ['escenas: se esperaba exactamente una'] };
     const merged = { ...answer.escenas[0], narracion: old.narracion, duracionS: old.duracionS };
     const escenas = plan.escenas.map((s, i) => (i === redo.n - 1 ? merged : s));
-    const result = parsePlan({ ...plan, escenas }, { ...context, maxWords: undefined });
+    // En el último intento se perdonan los defectos de aspecto, también los que ya traían las demás escenas.
+    const result = parsePlan({ ...plan, escenas }, { ...context, maxWords: undefined, tolerante: ultimo });
     return result.ok ? { ok: true, plan: result.plan } : result;
   });
   writeAtomic(path.join(dir, PLAN_FILE), `${JSON.stringify(scene, null, 2)}\n`);

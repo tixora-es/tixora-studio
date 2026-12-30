@@ -5,9 +5,15 @@ const UNSUPPORTED = new Set([
   'minItems', 'maxItems', 'pattern', 'format', 'propertyNames', 'multipleOf', 'uniqueItems',
 ]);
 
+const LIMITES: [string, string][] = [
+  ['minLength', 'mínimo de caracteres'], ['maxLength', 'máximo de caracteres'], ['minimum', 'mínimo'], ['maximum', 'máximo'],
+  ['minItems', 'mínimo de elementos'], ['maxItems', 'máximo de elementos'],
+];
+
 /**
  * Subconjunto estricto de OpenAI: todo `required`, los opcionales como nullable y `additionalProperties: false`.
- * Los límites se pierden aquí; los comprueba siempre Zod sobre la respuesta.
+ * Los límites no se admiten como reglas, así que van escritos en `description` para que la IA los respete;
+ * los comprueba siempre Zod sobre la respuesta.
  */
 export function strictify(node: unknown): unknown {
   if (Array.isArray(node)) return node.map(strictify);
@@ -20,6 +26,12 @@ export function strictify(node: unknown): unknown {
     else if (key === 'const') out.enum = [value];
     else out[key] = strictify(value);
   }
+  const limites = LIMITES.flatMap(([key, label]) => {
+    const value = source[key];
+    // Los topes de entero seguro que añade Zod no dicen nada.
+    return typeof value === 'number' && Math.abs(value) < 1e9 && !(key.startsWith('min') && key !== 'minimum' && value <= 1) ? [`${label} ${value}`] : [];
+  });
+  if (limites.length) out.description = [source.description, limites.join(', ')].filter(Boolean).join('. ');
   if (source.type === 'object') {
     const required = new Set((source.required as string[] | undefined) ?? []);
     const properties = Object.fromEntries(

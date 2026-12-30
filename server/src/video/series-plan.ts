@@ -11,7 +11,7 @@ const COVER = ['titular', 'imagen_pantalla_completa'];
 
 export const PieceSchema = z.object({
   tipo: z.enum(['imagen', 'animacion']).optional(),
-  resumen: z.string().max(160).default('').describe('De qué trata la pieza, en una frase'),
+  resumen: z.string().default('').transform((s) => s.slice(0, 160)).describe('De qué trata la pieza, en una frase'),
   etiqueta: z.string().max(40).optional().describe('Rótulo corto del tema de la pieza'),
   escenas: z.array(SceneSchema).min(1).max(MAX_CLIP_SCENES),
 });
