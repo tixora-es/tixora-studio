@@ -10,6 +10,8 @@ import { assembleSpec, normalizeNarration, type AssembleInput } from './assemble
 import { startAssetServer, type AssetServer } from './assets.js';
 import { ATTACHMENTS_DIR } from './attachments.js';
 import { backgroundClip, isClipDesign } from './special.js';
+import type { Media } from './propio/media.js';
+import type { Transcriber } from './propio/transcript.js';
 import { parsePlan, planJsonSchema, planPrompt, voxelPlan, type Plan, type PlanContext } from './plan.js';
 import { VOXEL_MAX_TOKENS, voxelItemJsonSchema, voxelRules, voxelStyleOf } from './voxel-plan.js';
 import { strictify } from './json-schema.js';
@@ -25,9 +27,12 @@ export interface Providers {
   planner: Planner;
   voice: VoiceProvider;
   renderer: Renderer;
+  /** Solo para los diseños de vídeo propio. */
+  media: Media;
+  transcriber: Transcriber;
 }
 
-export interface Job extends Providers {
+export interface Job extends Pick<Providers, 'planner' | 'voice' | 'renderer'> {
   store: ProjectStore;
   id: string;
   design: { design: Design; dir: string };

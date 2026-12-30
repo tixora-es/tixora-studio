@@ -12,3 +12,5 @@ export * from "./medios";
 export * from "./audio";
 export * from "./sonidos";
 export * from "./voxel";
+export * from "./propio";
+export * from "./reglas";

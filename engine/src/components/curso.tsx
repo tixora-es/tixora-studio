@@ -1,6 +1,7 @@
 // Clips de curso: cortinilla, cartel de pausa y diagramas. Pensados para 16:9 y válidos en cualquier lienzo.
 import React from "react";
 import type { z } from "zod";
+import { ajustar, sinPartir } from "../propio/base";
 import type { CartelPausaProps, CortinillaProps, DiagramaProps } from "../spec";
 import { prog, useT } from "../kit/anim";
 import { bestInk, mix, withAlpha } from "../kit/color";
@@ -18,7 +19,7 @@ const useEstilo = () => {
   const sc = useScene();
   const { u } = th.canvas;
   // Un logo de esquina superior reserva su franja.
-  const area = { ...th.canvas.area, y: th.canvas.area.y + th.bandaLogo, h: th.canvas.area.h - th.bandaLogo };
+  const area = th.canvas.area;
   const azul = mix(th.tema.colores.acento, "#000000", bestInk(sc.bg ?? th.tema.colores.fondo, ["#ffffff", "#111111"]) === "#ffffff" ? 0 : 0.22);
   return { th, sc, u, area, azul };
 };
@@ -37,7 +38,7 @@ export const Cortinilla: React.FC<z.infer<typeof CortinillaProps>> = ({ variante
   const { th, sc, u, area } = useEstilo();
   const modulo = variante === "modulo" && !!numero;
   const ancho = area.w * (modulo ? 0.66 : 1);
-  const size = fitText(titulo, ancho, area.h * 0.4, { max: th.titulo(modulo ? 92 : 108), min: 40 * u, lineHeight: 1.08 });
+  const size = sinPartir(titulo, th.fonts.titulos, ancho, fitText(titulo, ancho, area.h * 0.4, { max: th.titulo(modulo ? 92 : 108), min: 40 * u, lineHeight: 1.08 }), th.pesoTitulos ?? 300);
   return (
     <div style={{ position: "absolute", left: area.x, top: area.y, width: area.w, height: area.h }}>
       {modulo && (
@@ -178,7 +179,7 @@ export const Diagrama: React.FC<z.infer<typeof DiagramaProps>> = ({ tipo, titulo
     <div style={{ position: "absolute", left: area.x, top: area.y, width: area.w, height: area.h }}>
       <div style={{ height: cabeza }}>
         {etiqueta && <Etiqueta texto={etiqueta} />}
-        {titulo && <div style={{ marginTop: 14 * u, fontFamily: th.fonts.titulos, fontWeight: th.pesoTitulos ?? 300, fontSize: Math.min(th.ts(60), W / (titulo.length * 0.5)), lineHeight: 1.1, whiteSpace: "nowrap", color: sc.ink }}>{titulo}</div>}
+        {titulo && <div style={{ marginTop: 14 * u, fontFamily: th.fonts.titulos, fontWeight: th.pesoTitulos ?? 300, fontSize: ajustar(titulo, th.fonts.titulos, W, Math.min(th.ts(60), W / (titulo.length * 0.5)), { peso: th.pesoTitulos ?? 300 }), lineHeight: 1.1, whiteSpace: "nowrap", color: sc.ink }}>{titulo}</div>}
       </div>
       <div style={{ position: "relative", marginTop: 24 * u, width: W, height: H }}>{cuerpo}</div>
     </div>

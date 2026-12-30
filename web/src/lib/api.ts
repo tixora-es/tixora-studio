@@ -1,7 +1,7 @@
 // Único punto de acceso HTTP: añade el token de sesión.
 import type { Draft } from '../../../server/src/design-draft';
 import type {
-  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, VoiceCheck, VoiceList,
+  ApiError, DesignList, DesignSummary, FolderListing, ProjectList, ProjectState, ProjectView, Provider, SavedKey, Settings, Transcript, VoiceCheck, VoiceList,
 } from '../../../server/src/api-types';
 
 export class RequestError extends Error {
@@ -65,7 +65,10 @@ export interface NewProject {
   numeracion?: boolean;
   encargo: string;
   diseno: string;
-  duracionS: number;
+  /** Los vídeos propios no la piden: sale del vídeo subido. */
+  duracionS?: number;
+  cara?: 'auto' | 'arriba' | 'centro';
+  revisarTexto?: boolean;
   voz: { id: string } | null;
   musica: boolean;
   subtitulos: boolean;
@@ -80,6 +83,10 @@ export const api = {
   createProject: (data: NewProject) => request<ProjectView>('POST', '/api/projects', data),
   attach: (id: string, file: File) =>
     request<ProjectView>('PUT', `${project(id)}/attachments?name=${encodeURIComponent(file.name)}`, file),
+  source: (id: string, file: File) =>
+    request<ProjectView>('PUT', `${project(id)}/source?name=${encodeURIComponent(file.name)}`, file),
+  transcript: (id: string) => request<Transcript>('GET', `${project(id)}/transcript`),
+  correct: (id: string, frases: string[]) => request<ProjectView>('PUT', `${project(id)}/transcript`, { frases }),
   removeDraft: (id: string) => request<{ ok: true }>('DELETE', project(id)),
   generate: (id: string) => request<ProjectView>('POST', `${project(id)}/generate`),
   cancel: (id: string) => request<ProjectView>('POST', `${project(id)}/cancel`),

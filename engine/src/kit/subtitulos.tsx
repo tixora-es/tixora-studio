@@ -89,7 +89,7 @@ export const Subtitulos: React.FC<{ spec: VideoSpec }> = ({ spec }) => {
       });
     } else if (st.estilo === "palabra_grande") {
       const s = bouncy(frame, fps, b.inicio, true);
-      cuerpo = <span style={{ ...palabraBase, marginRight: 0, color: ink, transform: `scale(${0.78 + 0.22 * Math.min(1, s)})`, fontWeight: 600, letterSpacing: "-0.05em" }}>{tx(b.palabras[0].palabra)}</span>;
+      cuerpo = <span style={{ ...palabraBase, marginRight: 0, color: ink, transform: `scale(${0.78 + 0.22 * Math.min(1, s)})`, fontWeight: 600, letterSpacing: "-0.05em" }}>{tx(b.texto)}</span>;
     } else if (st.estilo === "frase") {
       cuerpo = <span style={{ ...palabraBase, marginRight: 0, color: ink, fontWeight: 500, display: "inline", lineHeight: 1.08 }}>{textoBloque}</span>;
     } else {

@@ -1,4 +1,5 @@
 import React from "react";
+import { useEncaje } from "../kit/encaje";
 import type { PropsDe } from "../spec";
 import { fitText } from "../kit/fit";
 import { AnimText, useAnim } from "../kit/text";
@@ -43,9 +44,10 @@ const Texto: React.FC<{ etiqueta?: string; titulo?: string; texto?: string; punt
   const anim = useAnim(0);
   const extras = (texto ? 1 : 0) + puntos.length;
   const size = titulo ? fitText(titulo, w, h * (extras ? 0.36 : 0.62) - (etiqueta ? th.ts(50) : 0), { max: th.ts(96), min: 28, lineHeight: 0.98 }) : 0;
-  const body = Math.min(th.ts(40), Math.max(22, h / (4 + extras * 1.6)), size * 0.55 || 40);
+  const body = Math.max(th.ts(30), Math.min(th.ts(40), h / (4 + extras * 1.6), size * 0.55 || 40));
+  const ref = useEncaje<HTMLDivElement>();
   return (
-    <div style={{ width: w, height: h, display: "flex", flexDirection: "column", justifyContent: "center", gap: Math.max(14, size * 0.25), overflow: "hidden" }}>
+    <div ref={ref} style={{ width: w, height: h, display: "flex", flexDirection: "column", justifyContent: "center", gap: Math.max(14, size * 0.25) }}>
       {etiqueta && <Reveal start={0.2} dy={14} style={{ alignSelf: "flex-start" }}><Chip size={th.ts(30)}>{etiqueta}</Chip></Reveal>}
       {titulo && <AnimText text={titulo} start={0.3} size={size} anim={anim} lineHeight={0.98} />}
       {texto && <AnimText text={texto} start={0.9} size={body} role="texto" weight={400} color={sc.inkSec} lineHeight={1.15} tracking="-0.01em" anim={anim === "sin_animacion" ? anim : "reveal"} efectos={false} />}

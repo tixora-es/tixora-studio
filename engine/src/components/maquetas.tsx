@@ -18,7 +18,7 @@ import {
 import { Cursor } from "../kit/adornos";
 import { prog, useT } from "../kit/anim";
 import { useCiclo, useSalida } from "../kit/ciclo";
-import { bestInk, mix, withAlpha } from "../kit/color";
+import { bestInk, contrast, mix, withAlpha } from "../kit/color";
 import { degradadoCss, esSuave, usaOla } from "../kit/estilo";
 import { fitText } from "../kit/fit";
 import { AnimText, useAnim } from "../kit/text";
@@ -26,6 +26,11 @@ import { useScene, useTheme } from "../kit/theme";
 import { Eyebrow } from "../kit/ui";
 
 // ------------------------------------------------------------------ piezas comunes
+/** La tinta (blanca u oscura) que mejor se lee sobre el peor de esos fondos. */
+const tintaSobre = (...fondos: string[]) => {
+  const peor = (tinta: string) => Math.min(...fondos.map((f) => contrast(tinta, f)));
+  return peor("#ffffff") >= 3 || peor("#ffffff") >= peor("#111111") ? "#ffffff" : "#111111";
+};
 /** Colores y formas de las tarjetas según el tema. */
 const useUI = () => {
   const th = useTheme();
@@ -49,6 +54,8 @@ const useUI = () => {
     papel,
     radio,
     chico: suave ? 18 * u : Math.min(th.radius, 12 * u),
+    // Con colores de marca claros, el blanco sobre el relleno no se leería.
+    tintaLleno: tintaSobre(...(suave ? (tema.degradado?.paradas.map((p) => p.color) ?? [tema.colores.acento]) : [th.accentDeep])),
     lleno: suave ? degradadoCss(tema, mix(tema.colores.acento, "#000000", 0.45), tema.colores.acento) : th.accentDeep,
     tarjeta: {
       background: papel,
@@ -75,14 +82,17 @@ const Lienzo: React.FC<{ cab: Cab; alto: number; children: (w: number) => React.
   const anim = useAnim(0);
   const { canvas: c, tema } = th;
   const u = c.u;
-  const a = { ...c.area, y: c.area.y + th.bandaLogo, h: c.area.h - th.bandaLogo };
+  const a = c.area;
   const centro = esSuave(tema);
-  const size = cab.titulo ? fitText(cab.titulo, a.w * 0.96, a.h * 0.2, { max: th.titulo(104), min: 36, lineHeight: 1 }) : 0;
+  const size = cab.titulo ? fitText(cab.titulo, a.w * 0.96, a.h * 0.16, { max: th.titulo(104), min: 44, lineHeight: 1 }) : 0;
   const lineas = cab.titulo ? Math.max(1, Math.ceil((cab.titulo.length * size * ((th.pesoTitulos ?? 300) >= 700 ? 0.64 : 0.54)) / a.w)) : 0;
-  const cabeza = (cab.etiqueta || cab.numero ? 76 * u : 0) + lineas * size * 1.12 + (cab.subtitulo ? 76 * u : 0) + (cab.titulo ? 40 * u : 0);
+  const fija = lineas * size * 1.12 + (cab.titulo ? 40 * u : 0);
+  const extras = (cab.etiqueta || cab.numero ? 76 * u : 0) + (cab.subtitulo ? 76 * u : 0);
+  const cabeza = fija + extras;
   const ancho = Math.min(a.w, 960 * u);
   const libre = Math.max(80, a.h - cabeza);
-  const k = Math.min(1, libre / (alto * u));
+  // En lienzos apaisados sobra ancho: la maqueta crece en vez de quedarse pequeña en el centro.
+  const k = Math.min(1.45, libre / (alto * u), a.w / ancho);
   // Con ola el titular permanece de un bucle al siguiente; en los demás bucles se va con el contenido.
   const fijo = ciclo && usaOla(tema);
   return (
@@ -149,7 +159,7 @@ export const Mensajes: React.FC<z.infer<typeof MensajesProps>> = (p) => {
             </Entra>
           ))}
           {p.contador !== undefined && (
-            <span style={{ ...ui.fuerte, position: "absolute", right: -26 * u, top: -26 * u, minWidth: 80 * u, height: 80 * u, borderRadius: 99, background: th.tema.colores.malo, color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 34 * u }}>
+            <span style={{ ...ui.fuerte, position: "absolute", right: -26 * u, top: -26 * u, minWidth: 80 * u, height: 80 * u, borderRadius: 99, background: th.tema.colores.malo, color: tintaSobre(th.tema.colores.malo), display: "flex", alignItems: "center", justifyContent: "center", fontSize: 34 * u }}>
               {Math.round((p.contador * llegados) / p.items.length)}
             </span>
           )}
@@ -169,7 +179,7 @@ export const Chat: React.FC<z.infer<typeof ChatProps>> = (p) => {
       {() => (
         <div style={{ ...ui.tarjeta, margin: `0 ${60 * u}px`, height: "100%", overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 20 * u, height: 106 * u, padding: `0 ${28 * u}px`, borderBottom: `${2 * u}px solid ${ui.linea}` }}>
-            <span style={{ ...ui.fuerte, width: 62 * u, height: 62 * u, borderRadius: ui.suave ? 99 : 0, background: ui.lleno, color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 * u }}>{p.nombre.slice(0, 1).toUpperCase()}</span>
+            <span style={{ ...ui.fuerte, width: 62 * u, height: 62 * u, borderRadius: ui.suave ? 99 : 0, background: ui.lleno, color: ui.tintaLleno, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 30 * u }}>{p.nombre.slice(0, 1).toUpperCase()}</span>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ ...ui.fuerte, ...una, fontSize: 32 * u }}>{p.nombre}</div>
               {p.estado && <div style={{ ...ui.texto, fontSize: 23 * u, color: th.tema.colores.bueno }}>{p.estado}</div>}
@@ -218,7 +228,7 @@ export const Calendario: React.FC<z.infer<typeof CalendarioProps>> = (p) => {
           <div style={{ ...ui.tarjeta, position: "relative", width: "100%", height: "100%" }}>
             {p.aviso && (
               <Entra at={at.at(-1)!} style={{ ...ui.fuerte, ...una, position: "absolute", left: 24 * u, top: 22 * u, right: 24 * u, fontSize: 32 * u }}>
-                <span style={{ ...ui.mono, display: "inline-block", background: ui.lleno, color: "#ffffff", padding: `${10 * u}px ${14 * u}px`, marginRight: 18 * u, fontSize: 22 * u, borderRadius: ui.chico }}>NUEVA</span>
+                <span style={{ ...ui.mono, display: "inline-block", background: ui.lleno, color: ui.tintaLleno, padding: `${10 * u}px ${14 * u}px`, marginRight: 18 * u, fontSize: 22 * u, borderRadius: ui.chico }}>NUEVA</span>
                 {p.aviso}
               </Entra>
             )}
@@ -232,7 +242,7 @@ export const Calendario: React.FC<z.infer<typeof CalendarioProps>> = (p) => {
             ))}
             {p.citas.map((c, i) =>
               c.dia < p.dias.length && c.hora < p.horas.length ? (
-                <Entra key={i} at={at[i]!} style={{ position: "absolute", left: izq + c.dia * col + 4 * u, top: (cabeza + c.hora * fila + 8) * u, width: col - 8 * u, height: (fila - 16) * u, background: tonos[i % tonos.length], color: "#ffffff", borderRadius: ui.chico, padding: `${14 * u}px ${12 * u}px`, boxSizing: "border-box" }}>
+                <Entra key={i} at={at[i]!} style={{ position: "absolute", left: izq + c.dia * col + 4 * u, top: (cabeza + c.hora * fila + 8) * u, width: col - 8 * u, height: (fila - 16) * u, background: tonos[i % tonos.length], color: tintaSobre(tonos[i % tonos.length]), borderRadius: ui.chico, padding: `${14 * u}px ${12 * u}px`, boxSizing: "border-box" }}>
                   <div style={{ ...ui.fuerte, ...una, fontSize: 27 * u }}>{c.nombre}</div>
                   {c.detalle && <div style={{ ...ui.texto, ...una, fontSize: 21 * u, opacity: 0.85 }}>{c.detalle}</div>}
                 </Entra>
@@ -298,7 +308,7 @@ export const Llamada: React.FC<z.infer<typeof LlamadaProps>> = (p) => {
     <Lienzo cab={p} alto={420 + p.frases.length * 100}>
       {() => (
         <div style={{ ...ui.tarjeta, margin: `0 ${100 * u}px`, height: "100%", display: "flex", flexDirection: "column", alignItems: "center", padding: 36 * u }}>
-          <span style={{ ...ui.fuerte, width: 120 * u, height: 120 * u, borderRadius: 99, background: ui.lleno, color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 54 * u }}>{p.nombre.slice(0, 1).toUpperCase()}</span>
+          <span style={{ ...ui.fuerte, width: 120 * u, height: 120 * u, borderRadius: 99, background: ui.lleno, color: ui.tintaLleno, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 54 * u }}>{p.nombre.slice(0, 1).toUpperCase()}</span>
           <div style={{ ...ui.fuerte, fontSize: 40 * u, marginTop: 18 * u }}>{p.nombre}</div>
           <div style={{ ...ui.mono, fontSize: 24 * u, color: ui.tenue, marginTop: 10 * u }}>{p.estado}</div>
           <div style={{ display: "flex", alignItems: "center", gap: 9 * u, height: 120 * u }}>
@@ -334,7 +344,7 @@ export const Checklist: React.FC<z.infer<typeof ChecklistProps>> = (p) => {
               <Entra key={i} at={0.15 + i * 0.1} style={{ marginBottom: 20 * u }}>
                 <div style={{ ...ui.tarjeta, height: 104 * u, display: "flex", alignItems: "center", gap: 24 * u, padding: `0 ${26 * u}px`, background: hecha && !ui.suave && !p.tachar ? th.tema.colores.acento2 : ui.papel, color: hecha && !ui.suave && !p.tachar ? bestInk(th.tema.colores.acento2, [th.tema.colores.texto, "#111111", "#ffffff"]) : ui.tinta }}>
                   <span style={{ ...ui.fuerte, width: 56 * u, height: 56 * u, flex: "none", borderRadius: ui.suave ? 99 : 0, background: hecha ? ui.lleno : "transparent", border: hecha ? "none" : `${3 * u}px solid ${ui.linea}`, boxSizing: "border-box", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 28 * u }}>
-                    {hecha ? <Visto size={36 * u} color="#ffffff" /> : i + 1}
+                    {hecha ? <Visto size={36 * u} color={ui.tintaLleno} /> : i + 1}
                   </span>
                   <span style={{ ...ui.fuerte, ...una, position: "relative", fontSize: 40 * u }}>
                     {item}
@@ -390,7 +400,7 @@ export const HojaCalculo: React.FC<z.infer<typeof HojaCalculoProps>> = (p) => {
           </div>
           {p.aviso && (
             <Entra at={at.at(-1) ?? 1.6} style={{ display: "flex", justifyContent: "center", marginTop: 28 * u }}>
-              <span style={{ ...ui.fuerte, fontSize: 34 * u, padding: `${18 * u}px ${30 * u}px`, background: th.tema.colores.malo, color: "#ffffff", borderRadius: ui.chico }}>{p.aviso}</span>
+              <span style={{ ...ui.fuerte, fontSize: 34 * u, padding: `${18 * u}px ${30 * u}px`, background: th.tema.colores.malo, color: tintaSobre(th.tema.colores.malo), borderRadius: ui.chico }}>{p.aviso}</span>
             </Entra>
           )}
         </>
@@ -430,8 +440,8 @@ export const FacturaContabilidad: React.FC<z.infer<typeof FacturaProps>> = (p) =
           <div style={{ ...ui.fuerte, height: 90 * u, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 56 * u, color: th.tema.colores.acento, transform: `translateY(${Math.sin(t * Math.PI * 2) * 7 * u}px)` }}>↓</div>
           {bloque(p.destino, true)}
           <Entra at={hecho} style={{ display: "flex", justifyContent: "center", marginTop: 24 * u }}>
-            <span style={{ ...ui.fuerte, display: "inline-flex", gap: 14 * u, alignItems: "center", fontSize: 32 * u, padding: `${14 * u}px ${28 * u}px`, background: th.tema.colores.bueno, color: "#ffffff", borderRadius: ui.suave ? 99 : 0 }}>
-              <Visto size={32 * u} color="#ffffff" />
+            <span style={{ ...ui.fuerte, display: "inline-flex", gap: 14 * u, alignItems: "center", fontSize: 32 * u, padding: `${14 * u}px ${28 * u}px`, background: th.tema.colores.bueno, color: tintaSobre(th.tema.colores.bueno), borderRadius: ui.suave ? 99 : 0 }}>
+              <Visto size={32 * u} color={tintaSobre(th.tema.colores.bueno)} />
               {p.estado}
             </span>
           </Entra>
@@ -462,7 +472,7 @@ export const WebMontandose: React.FC<z.infer<typeof WebProps>> = (p) => {
             </div>
             <div style={{ padding: 28 * u }}>
               <div style={{ ...hueco, height: 260 * u }}>
-                <Entra at={paso(0)} style={{ position: "absolute", inset: -2 * u, background: ui.lleno, borderRadius: ui.chico, padding: 34 * u, color: "#ffffff", boxSizing: "border-box" }}>
+                <Entra at={paso(0)} style={{ position: "absolute", inset: -2 * u, background: ui.lleno, borderRadius: ui.chico, padding: 34 * u, color: ui.tintaLleno, boxSizing: "border-box" }}>
                   <div style={{ ...ui.fuerte, ...una, fontSize: 50 * u }}>{p.titular}</div>
                   <div style={{ height: 16 * u, width: "55%", background: "rgba(255,255,255,0.5)", marginTop: 22 * u }} />
                   <span style={{ ...ui.fuerte, display: "inline-block", marginTop: 34 * u, fontSize: 26 * u, padding: `${12 * u}px ${28 * u}px`, background: "#ffffff", color: "#111111", borderRadius: ui.suave ? 99 : 0 }}>{p.boton}</span>
@@ -482,14 +492,14 @@ export const WebMontandose: React.FC<z.infer<typeof WebProps>> = (p) => {
             </div>
           </div>
           <Entra at={online} style={{ position: "absolute", right: 18 * u, top: 90 * u }}>
-            <span style={{ ...ui.fuerte, display: "inline-block", fontSize: 28 * u, padding: `${12 * u}px ${22 * u}px`, background: th.tema.colores.bueno, color: "#ffffff", borderRadius: ui.suave ? 99 : 0, textTransform: "uppercase" }}>✓ {p.estado}</span>
+            <span style={{ ...ui.fuerte, display: "inline-block", fontSize: 28 * u, padding: `${12 * u}px ${22 * u}px`, background: th.tema.colores.bueno, color: tintaSobre(th.tema.colores.bueno), borderRadius: ui.suave ? 99 : 0, textTransform: "uppercase" }}>✓ {p.estado}</span>
           </Entra>
           <div style={{ display: "flex", gap: 18 * u, marginTop: 40 * u }}>
             {p.pasos.map((s, i) => {
               const hecho = t >= at[i]! && salida > 0.5;
               return (
                 <span key={i} style={{ ...ui.fuerte, flex: 1, minWidth: 0, display: "flex", gap: 12 * u, justifyContent: "center", alignItems: "center", height: 82 * u, fontSize: 30 * u, background: hecho ? ui.lleno : ui.papel, color: hecho ? "#ffffff" : ui.tinta, border: `${2 * u}px solid ${ui.linea}`, borderRadius: ui.suave ? 99 : 0 }}>
-                  {hecho && <Visto size={28 * u} color="#ffffff" />}
+                  {hecho && <Visto size={28 * u} color={ui.tintaLleno} />}
                   <span style={una}>{s}</span>
                 </span>
               );
@@ -548,11 +558,11 @@ export const AntesDespues: React.FC<z.infer<typeof AntesDespuesProps>> = (p) => 
   const alto = 130 + filas * 130;
   const columna = (rotulo: string, items: string[], bueno: boolean) => (
     <div style={{ ...ui.tarjeta, flex: 1, minWidth: 0, height: alto * u, padding: 20 * u, background: bueno ? ui.papel : mix(th.tema.colores.malo, ui.papel, 0.9), textAlign: "center" }}>
-      <span style={{ ...ui.fuerte, display: "inline-block", fontSize: 26 * u, textTransform: "uppercase", padding: `${10 * u}px ${22 * u}px`, borderRadius: ui.suave ? 99 : 0, background: bueno ? ui.lleno : th.tema.colores.malo, color: "#ffffff" }}>{rotulo}</span>
+      <span style={{ ...ui.fuerte, display: "inline-block", fontSize: 26 * u, textTransform: "uppercase", padding: `${10 * u}px ${22 * u}px`, borderRadius: ui.suave ? 99 : 0, background: bueno ? ui.lleno : th.tema.colores.malo, color: ui.tintaLleno }}>{rotulo}</span>
       {items.map((x, i) => (
         <Entra key={i} at={bueno ? at[i]! : 0.25 + i * 0.12} style={{ marginTop: 18 * u }}>
           <div style={{ display: "flex", alignItems: "center", gap: 14 * u, height: 112 * u, padding: `0 ${16 * u}px`, boxSizing: "border-box", textAlign: "left", background: bueno ? ui.suaveFondo : ui.papel, borderRadius: ui.chico, transform: bueno ? undefined : `rotate(${(i % 2 ? 1 : -1) * 2.5}deg)` }}>
-            <span style={{ width: 44 * u, height: 44 * u, flex: "none", borderRadius: ui.suave ? 99 : 0, background: bueno ? ui.lleno : th.tema.colores.malo, color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", ...ui.fuerte, fontSize: 28 * u }}>{bueno ? <Visto size={28 * u} color="#ffffff" /> : "×"}</span>
+            <span style={{ width: 44 * u, height: 44 * u, flex: "none", borderRadius: ui.suave ? 99 : 0, background: bueno ? ui.lleno : th.tema.colores.malo, color: ui.tintaLleno, display: "flex", alignItems: "center", justifyContent: "center", ...ui.fuerte, fontSize: 28 * u }}>{bueno ? <Visto size={28 * u} color={ui.tintaLleno} /> : "×"}</span>
             <span style={{ ...ui.fuerte, fontSize: 27 * u, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{x}</span>
           </div>
         </Entra>
@@ -570,7 +580,7 @@ export const AntesDespues: React.FC<z.infer<typeof AntesDespuesProps>> = (p) => 
           </div>
           {p.resultado && (
             <Entra at={at.at(-1)!} style={{ display: "flex", justifyContent: "center", marginTop: 34 * u }}>
-              <span style={{ ...ui.fuerte, fontSize: 36 * u, padding: `${18 * u}px ${34 * u}px`, background: th.tema.colores.bueno, color: "#ffffff", borderRadius: ui.suave ? 99 : 0 }}>✓ {p.resultado}</span>
+              <span style={{ ...ui.fuerte, fontSize: 36 * u, padding: `${18 * u}px ${34 * u}px`, background: th.tema.colores.bueno, color: tintaSobre(th.tema.colores.bueno), borderRadius: ui.suave ? 99 : 0 }}>✓ {p.resultado}</span>
             </Entra>
           )}
         </>

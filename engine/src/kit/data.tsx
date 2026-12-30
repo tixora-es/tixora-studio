@@ -23,7 +23,7 @@ export const Digits: React.FC<{ text: string; size: number; color?: string; weig
   else if (g.estilo === "degradado") est = { color: "transparent", fontWeight: weight ?? 600, backgroundImage: col === sc.ink ? `linear-gradient(135deg, ${sc.ink}, ${sc.accent})` : g.gradiente(col, "135deg"), WebkitBackgroundClip: "text", backgroundClip: "text" };
   return (
     <span style={{ display: "inline-block", fontFamily: th.fonts.titulos, fontSize: size, lineHeight: 0.9, letterSpacing: "-0.04em", whiteSpace: "pre", ...est, ...style }}>
-      {text.split("").map((ch, i) => (/\d/.test(ch) ? <span key={i} style={{ display: "inline-block", width: "0.56em", textAlign: "center" }}>{ch}</span> : <span key={i}>{ch}</span>))}
+      {Array.from(text).map((ch, i) => (/\d/.test(ch) ? <span key={i} style={{ display: "inline-block", width: "0.56em", textAlign: "center" }}>{ch}</span> : <span key={i}>{ch}</span>))}
     </span>
   );
 };

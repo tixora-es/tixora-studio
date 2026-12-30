@@ -40,6 +40,8 @@ const stack = (familia: string, role: keyof typeof FALLBACK) => `"${familia}", $
 export interface ThemeValue {
   tema: Tema;
   transparente: boolean;
+  /** Las fuentes del diseño ya se pueden medir. */
+  fuentesListas: boolean;
   canvas: Canvas;
   fonts: Record<"titulos" | "subtitulos" | "texto" | "etiqueta", string>;
   /** Multiplicador de duraciones y de desplazamientos según velocidad/intensidad del tema. */
@@ -56,6 +58,10 @@ export interface ThemeValue {
   pesoTitulos: number | undefined;
   /** Alto que ocupa un logo de esquina superior dentro del área de contenido (0 si no lo hay). */
   bandaLogo: number;
+  /** Lo mismo para un logo de esquina inferior. */
+  bandaLogoAbajo: number;
+  /** `y` donde terminan los subtítulos cuando van arriba; null si no. */
+  subtitulosBottom: number | null;
   /** `y` donde empiezan los subtítulos cuando van abajo; null si no hay nada que esquivar. */
   subtitulosTop: number | null;
   /** Hay voz con subtítulos en pantalla (en la posición que sea). */
@@ -79,6 +85,7 @@ const RADIOS = { cuadrado: 0, suave: 14, redondeado: 32, pildora: 999 } as const
 // ------------------------------------------------------------------ fuentes dinámicas
 /** Carga cada fuente de `tema.fuentes` (URL loopback) con FontFace. Un fallo no aborta el render: se avisa y se usa el fallback. */
 export const useDynamicFonts = (fuentes: Fuente[]) => {
+  const [listas, setListas] = useState(fuentes.length === 0);
   const [handle] = useState(() => (fuentes.length ? delayRender("Cargando fuentes del tema", { timeoutInMilliseconds: 30_000 }) : null));
   useEffect(() => {
     if (handle === null) return;
@@ -93,18 +100,22 @@ export const useDynamicFonts = (fuentes: Fuente[]) => {
       rs.forEach((r, i) => {
         if (r.status === "rejected") console.warn(`[studio-engine] no se pudo cargar la fuente «${fuentes[i].familia}» ${fuentes[i].peso}: ${String(r.reason)}`);
       });
-      if (alive) continueRender(handle);
+      if (alive) {
+        setListas(true);
+        continueRender(handle);
+      }
     });
     return () => {
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handle]);
+  return listas;
 };
 
 export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNode }> = ({ spec, children }) => {
   const { width, height } = useVideoConfig();
-  useDynamicFonts(spec.tema.fuentes);
+  const fuentesListas = useDynamicFonts(spec.tema.fuentes);
   const value = useMemo<ThemeValue>(() => {
     const t = spec.tema;
     fijarCurva(t.curva);
@@ -114,6 +125,7 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
     const banda = spec.subtitulos.activos && spec.audio.voz?.palabras.length ? bandaSubtitulos(spec.subtitulos, canvas, t.escalaTexto) : null;
     return {
       tema: t,
+      fuentesListas,
       transparente: spec.transparente,
       canvas,
       fonts: {
@@ -135,11 +147,13 @@ export const ThemeProvider: React.FC<{ spec: VideoSpec; children: React.ReactNod
       pesoTitulos: pesoTitulos(t),
       bandaLogo: spec.logo.modo !== "nunca" && spec.logo.posicion.startsWith("arriba") ? Math.min(width, height) * { S: 0.04, M: 0.058, L: 0.085 }[spec.logo.tamano] * 1.12 + 36 * u : 0,
       subtitulosTop: banda?.abajo ? banda.top : null,
+      subtitulosBottom: banda && spec.subtitulos.posicion === "superior" ? banda.top + banda.H + 24 * u : null,
+      bandaLogoAbajo: spec.logo.modo !== "nunca" && spec.logo.posicion.startsWith("abajo") ? Math.min(width, height) * { S: 0.04, M: 0.058, L: 0.085 }[spec.logo.tamano] * 1.12 + 36 * u : 0,
       haySubtitulos: banda !== null,
       voxel: spec.voxel,
       logoAbajoIzquierda: spec.logo.modo !== "nunca" && spec.logo.posicion === "abajo_izquierda",
     };
-  }, [spec, width, height]);
+  }, [spec, width, height, fuentesListas]);
   return <ThemeCtx.Provider value={value}>{children}</ThemeCtx.Provider>;
 };
 

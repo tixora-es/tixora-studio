@@ -29,6 +29,10 @@ Todas las claves son opcionales: un diseño sin ellas sigue funcionando.
 - Mecanismos de continuidad `desliza` (si menciona «pestaña») y `etiqueta…`: pestaña lateral y rótulo.
 - Sonidos de las maquetas: ficheros `pop`, `tick`, `ding` y `error` de `audio/`, por tipo o nombre.
 
+## Vídeo propio (`videoPropio`)
+
+Un diseño con este bloque pinta sobre el vídeo del usuario: `titular` (editorial, impacto, limpio, revista), `tarjeta` (ventana, borde, suave), `subtitulos` (palabra, pildora, lineas), `fondoPantalla` (liso, manchas, rejilla), `tinta`, `resalte`, `velo` y `zoom`. Los colores de los paneles salen de `tema.colores` (`fondo`, `secundario`, `acento`, `texto`). La geometría que protege la cara está en `engine/src/spec/propio.ts`.
+
 ## Escenas voxel (3D de bloques)
 
 Un diseño es voxel si trae `estructura.voxel.estilo` o si su id o nombre contiene «voxel». Ambientes: `estudio_claro`, `estudio_oscuro`, `maqueta`, `presentador_movil`, `portada`. Los colores y las fuentes salen del diseño.

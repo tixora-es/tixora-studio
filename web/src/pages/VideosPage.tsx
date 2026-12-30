@@ -38,7 +38,7 @@ export function VideosPage() {
                   <span className="ds-meta font-label">{PRODUCT_LABEL[p.producto]} · {formatDate(p.creado)} · {designName(p.diseno)}</span>
                 </span>
                 <span className="hs-side">
-                  <StateChip estado={p.estado} />
+                  <StateChip estado={p.estado} original={p.original} />
                   <span className="hs-open" aria-hidden="true">→</span>
                 </span>
                 {isActive(p) && <Progress value={p.progreso} label={`Progreso de ${projectTitle(p)}`} />}

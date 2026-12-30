@@ -6,12 +6,14 @@ import { Ambiente } from "./kit/ambiente";
 import { CicloProvider, useCiclo, useSalida } from "./kit/ciclo";
 import { ambienteDe } from "./kit/estilo";
 import { REGISTRO } from "./components/registry";
+import { Auditor } from "./kit/auditor";
 import { AudioLayer } from "./kit/audio";
 import { Camara, DesenfoqueMovimiento, Particulas, SimboloGiratorio, camaraDe } from "./kit/efectos";
 import { LogoLayer } from "./kit/logo";
 import { MediosBajo, MediosSobre, planDeMedios } from "./kit/medios-escena";
 import { SerieLayer } from "./kit/serie";
 import { Subtitulos } from "./kit/subtitulos";
+import { VideoPropio } from "./propio/VideoPropio";
 import { AreaOverride, SceneProvider, ThemeProvider, sceneValue, useTheme } from "./kit/theme";
 import { Direccion, EasingTransicion, EstiloTransicion, TipoTransicion, estiloEntrada, estiloSalida } from "./kit/transiciones";
 import { Escena, VideoSpec, duracionDeEscenas, fronteras, parsePropsDe, parseSpecOrThrow, tipoTransicionEfectivo, areaContenido, MAQUETAS } from "./spec";
@@ -67,7 +69,11 @@ const SceneBody: React.FC<{ spec: VideoSpec; escena: Escena; durF: number; entra
   // El fondo animado solo sustituye al fondo base: una escena con color propio lo conserva.
   const animado = !th.transparente && sv.bg !== null && ambiente !== "ninguno" && (noche || escena.fondo === "fondo");
   // Los remates reservan su franja: el contenido termina antes.
-  let area = areaContenido(plan.textoArea ?? th.canvas.area, th.subtitulosTop, parsed.props.esEjemplo ? th.ts(24) : 0);
+  // Carriles reservados para todas las escenas: ni el logo de esquina ni los subtítulos de arriba pisan el contenido.
+  const libre = plan.textoArea ?? th.canvas.area;
+  const desde = Math.max(libre.y, th.canvas.area.y + th.bandaLogo, th.subtitulosBottom ?? 0);
+  const hasta = Math.min(libre.y + libre.h, th.canvas.area.y + th.canvas.area.h - th.bandaLogoAbajo);
+  let area = areaContenido({ ...libre, y: desde, h: hasta - desde }, th.subtitulosTop, parsed.props.esEjemplo ? th.ts(24) : 0);
   if (escena.adornos && (escena.adornos.boton || escena.adornos.pista)) {
     const franja = franjaDe(spec, h - th.canvas.safe.bottom - 40 * th.canvas.u, th.canvas.u);
     area = { ...area, h: Math.min(area.h, franja.y - 20 * th.canvas.u - area.y) };
@@ -151,10 +157,19 @@ const FondoVideo: React.FC<{ fondo: NonNullable<VideoSpec["fondoVideo"]> }> = ({
 };
 
 /** `sinAudio` (solo miniaturas/stills): no monta las pistas de audio; un fotograma no las necesita y una URL de audio inalcanzable abortaría el still. */
-export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ spec: raw, sinAudio }) => {
+export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean; auditar?: "medir" | "fondo" }> = ({ spec: raw, sinAudio, auditar }) => {
   // Se re-valida para aplicar valores por defecto (igual que calculateMetadata).
   const spec: VideoSpec = parseSpecOrThrow(raw);
   const { fps } = spec.formato;
+  if (spec.propio) {
+    return (
+      <ThemeProvider spec={spec}>
+        <VideoPropio spec={spec} propio={spec.propio} />
+        {!sinAudio && <AudioLayer spec={spec} />}
+        {auditar && <Auditor spec={spec} modo={auditar} />}
+      </ThemeProvider>
+    );
+  }
   const escenas = [...spec.escenas].sort((a, b) => a.desdeS - b.desdeS);
   const fr = fronteras(escenas, spec.transicion);
   const info = (i: number): TrInfo | null => {
@@ -222,6 +237,7 @@ export const StudioVideo: React.FC<{ spec: unknown; sinAudio?: boolean }> = ({ s
         {todo}
         <FundidoFinal spec={spec} />
         {!sinAudio && <AudioLayer spec={spec} />}
+        {auditar && <Auditor spec={spec} modo={auditar} />}
       </AbsoluteFill>
     </ThemeProvider>
   );

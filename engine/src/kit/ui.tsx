@@ -1,4 +1,5 @@
 import React from "react";
+import { useEncaje } from "./encaje";
 import { bestInk } from "./color";
 import { prog, useT } from "./anim";
 import { AnimText } from "./text";
@@ -17,7 +18,8 @@ export const Reveal: React.FC<{ start: number; children: React.ReactNode; style?
 export const Area: React.FC<{ children: React.ReactNode; style?: React.CSSProperties }> = ({ children, style }) => {
   const { canvas } = useTheme();
   const a = canvas.area;
-  return <div style={{ position: "absolute", left: a.x, top: a.y, width: a.w, height: a.h, display: "flex", flexDirection: "column", justifyContent: "center", ...style }}>{children}</div>;
+  const ref = useEncaje<HTMLDivElement>();
+  return <div ref={ref} style={{ position: "absolute", left: a.x, top: a.y, width: a.w, height: a.h, display: "flex", flexDirection: "column", justifyContent: "center", ...style }}>{children}</div>;
 };
 
 export const Box: React.FC<{ x: number; y: number; w: number; h: number; children: React.ReactNode; style?: React.CSSProperties }> = ({ x, y, w, h, children, style }) => (
@@ -80,7 +82,7 @@ export const Eyebrow: React.FC<{ n?: string; label?: string; start?: number; siz
   return (
     <div style={{ display: "flex", alignItems: "center", gap: fs * 0.7, width: "100%", opacity: Math.min(1, p * 2) }}>
       {n && <Tag size={fs}>{br ? `[${n}]` : n}</Tag>}
-      {label && <AnimText text={bracketed(label.toUpperCase(), br)} start={start} size={fs} role="etiqueta" weight={400} color={sc.accent} tracking="0" anim={th.tema.animacionTexto.includes("sin_animacion") ? "sin_animacion" : "scramble"} efectos={false} lineHeight={1} style={{ whiteSpace: "pre" }} />}
+      {label && <AnimText text={bracketed(label.toUpperCase(), br)} start={start} size={fs} role="etiqueta" weight={400} color={sc.accent} tracking="0" anim={th.tema.animacionTexto.includes("sin_animacion") ? "sin_animacion" : "scramble"} efectos={false} lineHeight={1} style={{ whiteSpace: "pre-wrap", minWidth: 0 }} />}
       {th.tema.formas.bordePx > 0 && <div style={{ flex: 1, height: th.tema.formas.bordePx, background: sc.line, transformOrigin: "left", transform: `scaleX(${p})` }} />}
     </div>
   );

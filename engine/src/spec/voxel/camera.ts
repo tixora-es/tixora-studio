@@ -8,10 +8,11 @@ const TAN = Math.tan((FOV * Math.PI) / 360);
 export const PASO_S = 0.7;
 
 /** Zona del fotograma (fracciones) donde van los objetos: deja sitio a subtítulos, titular y logo. */
-export function zonaDe(estilo: EstiloVoxel, ancho: number, alto: number) {
-  if (ancho > alto) return { x0: 0.1, x1: 0.9, y0: 0.2, y1: 0.9 };
-  if (estilo === "portada") return { x0: 0.07, x1: 0.93, y0: 0.45, y1: 0.78 };
-  return { x0: 0.06, x1: 0.94, y0: 0.3, y1: 0.76 };
+/** Franja donde se encuadran los objetos; se aparta del titular y de la tarjeta para que no los tapen. */
+export function zonaDe(estilo: EstiloVoxel, ancho: number, alto: number, hay: { titular?: boolean; tarjeta?: boolean } = {}) {
+  if (ancho > alto) return { x0: 0.1, x1: hay.tarjeta ? 0.62 : 0.9, y0: hay.titular ? 0.3 : 0.2, y1: 0.9 };
+  if (estilo === "portada") return { x0: 0.07, x1: 0.93, y0: hay.tarjeta ? 0.53 : 0.45, y1: hay.tarjeta ? 0.8 : 0.78 };
+  return { x0: 0.06, x1: 0.94, y0: hay.titular ? 0.36 : 0.3, y1: hay.tarjeta ? 0.69 : 0.76 };
 }
 export type Zona = ReturnType<typeof zonaDe>;
 

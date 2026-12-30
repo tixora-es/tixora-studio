@@ -134,6 +134,9 @@ export interface RenderStillsOptions {
   graficos?: Graficos;
   /** Se llama tras cada still (0-based). */
   onStill?: (index: number) => void;
+  /** Verificador de maquetación: `medir` informa por `onLog`; `fondo` pinta sin texto. */
+  auditar?: "medir" | "fondo";
+  onLog?: (texto: string) => void;
 }
 
 /** Varios stills PNG con UN solo navegador (previsualización por escena). Los fotogramas se acotan al rango del spec. */
@@ -142,14 +145,14 @@ export const renderStillsAt = async (o: RenderStillsOptions): Promise<void> => {
   const browserExecutable = resolveBrowserExecutable(o.browserExecutable);
   const browser = await openBrowser("chrome", { browserExecutable, chromiumOptions: opcionesChrome(spec, o.graficos), logLevel: "error" });
   try {
-    const composition = await selectComposition({ serveUrl: o.bundleDir, id: COMPOSITION_ID, inputProps: { spec }, puppeteerInstance: browser, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error" });
+    const composition = await selectComposition({ serveUrl: o.bundleDir, id: COMPOSITION_ID, inputProps: { spec, auditar: o.auditar }, puppeteerInstance: browser, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error" });
     for (let i = 0; i < o.stills.length; i++) {
       if (o.signal?.aborted) throw new RenderCancelledError();
       const s = o.stills[i];
       const frame = Math.max(0, Math.min(composition.durationInFrames - 1, Math.round(s.frame)));
       mkdirSync(path.dirname(s.outputPath), { recursive: true });
       await renderStill({
-        serveUrl: o.bundleDir, composition, inputProps: { spec }, frame, output: s.outputPath, scale: o.scale ?? 0.5, imageFormat: "png",
+        serveUrl: o.bundleDir, composition, inputProps: { spec, auditar: o.auditar }, onBrowserLog: (l) => o.onLog?.(l.text), frame, output: s.outputPath, scale: o.scale ?? 0.5, imageFormat: "png",
         puppeteerInstance: browser, timeoutInMilliseconds: PAGE_TIMEOUT_MS, logLevel: "error",
       });
       o.onStill?.(i);

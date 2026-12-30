@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ANIMACIONES_TEXTO, COMPONENTES_META } from "./componentes";
 import { EPS, duracionDeEscenas, duracionExtraFinalS, resolverTransicion } from "./tiempos";
 import { DICTADOS_NUMEROS } from "./numeros";
+import { PropioSchema } from "./propio";
 import { HexColor, LocalUrl } from "./urls";
 import { ESTILOS_VOXEL } from "./voxel/schema";
 
@@ -423,12 +424,21 @@ const VideoSpecBase = z.object({
   bucle: z.object({ periodoS: z.number().min(2).max(30), repeticiones: z.number().int().min(1).max(12) }).optional(),
   /** Franja reservada para pistas y botones (px de diseño). */
   franjaLibre: z.object({ desde: z.number().min(0).max(1920), hasta: z.number().min(0).max(1920) }).optional(),
-  escenas: z.array(EscenaSchema).min(1).max(40),
+  /** Vídeo del usuario con gráficos encima: sustituye a las escenas. */
+  propio: PropioSchema.optional(),
+  escenas: z.array(EscenaSchema).max(40),
 });
 
 export const VideoSpecSchema = VideoSpecBase.superRefine((spec, ctx) => {
   const add = (path: (string | number)[], message: string) => ctx.addIssue({ code: "custom", path, message });
   const { fps, duracionFrames } = spec.formato;
+  if (spec.propio) {
+    if (spec.escenas.length) add(["escenas"], "un vídeo propio no lleva escenas");
+    if (spec.formato.ancho !== 1080 || spec.formato.alto !== 1920) add(["formato"], "un vídeo propio es siempre 9:16");
+    if (Math.abs(duracionFrames - Math.round(spec.propio.video.duracionS * fps)) > 1) add(["formato", "duracionFrames"], "no coincide con la duración del vídeo");
+    return;
+  }
+  if (!spec.escenas.length) add(["escenas"], "hace falta al menos una escena");
 
   const ids = new Set<string>();
   spec.escenas.forEach((e, i) => {

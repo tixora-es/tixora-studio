@@ -17,6 +17,16 @@ const LIMITS: Record<string, number> = {
 };
 const MAX_FILES = 8;
 
+const SOURCE_TYPES = ['mp4', 'mov', 'm4v', 'webm'];
+const MAX_SOURCE = 600 * MB;
+const IMAGES = ['png', 'jpg', 'jpeg', 'webp'];
+
+function sourceError(file: File): string | null {
+  if (!SOURCE_TYPES.includes(file.name.split('.').pop()!.toLowerCase())) return `«${file.name}»: sube un vídeo MP4, MOV, M4V o WebM.`;
+  if (file.size > MAX_SOURCE) return `El vídeo pesa más de ${MAX_SOURCE / MB} MB. Expórtalo en 1080p.`;
+  return null;
+}
+
 function fileError(file: File): string | null {
   const max = LIMITS[file.name.split('.').pop()!.toLowerCase()];
   if (max === undefined) return `«${file.name}»: tipo no admitido.`;
@@ -41,7 +51,10 @@ const schema = z.object({
   clipS: z.number(),
   numeracion: z.boolean(),
   diseno: z.string().min(1, 'Elige un diseño.'),
-  encargo: z.string().trim().min(5, 'Describe lo que quieres (al menos 5 caracteres).').max(4000, 'Máximo 4000 caracteres.'),
+  // El mínimo solo se exige cuando la IA escribe el guion: se comprueba al enviar.
+  encargo: z.string().trim().max(4000, 'Máximo 4000 caracteres.'),
+  cara: z.enum(['auto', 'arriba', 'centro']),
+  revisarTexto: z.boolean(),
   // Los límites dependen del producto y del diseño: se comprueban al enviar.
   duracionS: z.number().or(z.nan()),
   conVoz: z.boolean(),
@@ -80,6 +93,8 @@ const fromProject = (p: ProjectView): Partial<Values> => ({
   musica: p.musica,
   subtitulos: p.voz === null || p.subtitulos,
   transparente: p.transparente === true,
+  cara: p.cara ?? 'auto',
+  revisarTexto: p.revisarTexto === true,
   ...(p.serie
     ? { piezas: p.serie.total, formato: p.serie.formato, numeracion: p.serie.numeracion, clipS: p.duracionS }
     : { duracionS: p.duracionS }),
@@ -101,7 +116,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
     resolver: zodResolver(schema),
     defaultValues: (() => {
       const base: Values = {
-        producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', vozModo: 'cuenta', vozManual: '', musica: true, subtitulos: true, transparente: false,
+        producto: initialProduct, diseno: initial, encargo: '', duracionS: 20, conVoz: false, vozId: '', vozModo: 'cuenta', vozManual: '', musica: true, subtitulos: true, transparente: false, cara: 'auto', revisarTexto: false,
         piezas: startOptions ? defaultPieces(initialProduct, startOptions) : 1, formato: startOptions?.formatos[0] ?? 'animacion', clipS: startOptions?.duracionS ?? 8,
         numeracion: startOptions?.numeracion ?? false,
       };
@@ -120,12 +135,15 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
   const designs = all.filter((d) => supports(d, product));
   const design = designs.find((d) => d.folder === folder) ?? designs[0]!;
   const info = design.info!;
+  const own = product === 'video' && info.video?.propio === true;
+  const [source, setSource] = useState<File | null>(null);
+  const [sourceMessage, setSourceMessage] = useState<string>();
   const series = product === 'video' ? undefined : info.series![product]!;
   const formato = series && !series.formatos.includes(format) ? series.formatos[0]! : format;
   const clips = !series || formato !== 'imagen';
   const alpha = !series && info.video!.alfa === true && wantsAlpha;
   const minS = alpha ? 3 : (info.video?.minS ?? 8);
-  const voiceAllowed = !alpha && (series ? series.voz && clips : info.video!.voz);
+  const voiceAllowed = !alpha && !own && (series ? series.voz && clips : info.video!.voz);
   const musicAllowed = !alpha && (series ? series.musica && clips : info.video!.musica);
   const withVoice = voiceAllowed && elevenlabs && conVoz;
   const voices = useQuery({ queryKey: ['voices'], queryFn: api.voices, enabled: withVoice });
@@ -169,10 +187,12 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
         encargo: v.encargo,
         voz: withVoice ? { id: v.vozId } : null,
         musica: musicAllowed && v.musica,
-        subtitulos: withVoice && v.subtitulos,
+        subtitulos: (own || withVoice) && v.subtitulos,
       };
       const { id } = await api.createProject(
-        v.producto === 'video'
+        own
+          ? { ...common, cara: v.cara, revisarTexto: v.revisarTexto }
+          : v.producto === 'video'
           ? { ...common, duracionS: v.duracionS, ...(alpha ? { transparente: true } : {}) }
           : {
               ...common,
@@ -184,6 +204,10 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
             },
       );
       try {
+        if (own) {
+          setStep('Subiendo y comprobando tu vídeo…');
+          await api.source(id, source!);
+        }
         for (const [i, file] of files.entries()) {
           setStep(`Subiendo adjunto ${i + 1} de ${files.length}…`);
           await api.attach(id, file);
@@ -224,7 +248,19 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
 
   const submit = handleSubmit(async (values) => {
     const outside = (n: number, min: number, max: number) => !Number.isInteger(n) || n < min || n > max;
-    if (!series && outside(values.duracionS, minS, 60)) {
+    if (own && !source) {
+      setSourceMessage('Sube tu vídeo.');
+      return;
+    }
+    if (own && files.some((file) => !IMAGES.includes(file.name.split('.').pop()!.toLowerCase()))) {
+      setFileMessage('Con tu vídeo solo se admiten imágenes para las tarjetas. Quita los demás ficheros.');
+      return;
+    }
+    if (!own && values.encargo.trim().length < 5) {
+      setError('encargo', { message: 'Describe lo que quieres (al menos 5 caracteres).' });
+      return;
+    }
+    if (!own && !series && outside(values.duracionS, minS, 60)) {
       setError('duracionS', { message: `Entre ${minS} y 60 segundos, sin decimales.` });
       return;
     }
@@ -265,7 +301,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
     <Page
       eyebrow="CREAR"
       title={<>Nueva<br />creación</>}
-      lead="Cuenta lo que quieres. El estudio escribe el guion y lo monta con tu estilo."
+      lead={own ? 'Sube un vídeo tuyo hablando a cámara. El estudio lo transcribe y pone los gráficos cuando tocan.' : 'Cuenta lo que quieres. El estudio escribe el guion y lo monta con tu estilo.'}
       aside={
         <figure className="cr-preview">
           {design.samples[0]
@@ -279,7 +315,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
         </figure>
       }
     >
-      <h2 className="ct-form-title">Tu encargo</h2>
+      <h2 className="ct-form-title">{own ? 'Tu vídeo' : 'Tu encargo'}</h2>
       <form className="ct-form" noValidate onSubmit={submit}>
         <fieldset className="cr-set" disabled={busy}>
           <div className="ct-fields">
@@ -297,11 +333,35 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
                 ))}
               </div>
             </div>
+            {own && (
+              <div className="ct-fg ct-full">
+                <span className="ct-label font-label">Tu vídeo hablando a cámara*</span>
+                <label className="cr-drop">
+                  <input
+                    type="file" className="cr-file" aria-label="Elegir mi vídeo" accept={SOURCE_TYPES.map((e) => `.${e}`).join(',')}
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      e.target.value = '';
+                      if (!file) return;
+                      const problem = sourceError(file);
+                      setSource(problem ? null : file);
+                      setSourceMessage(problem ?? undefined);
+                    }}
+                  />
+                  <span className="cr-drop-t">{source ? source.name : 'Elegir vídeo'}</span>
+                  <span className="cr-note">
+                    Vertical (grabado con el móvil de pie), con sonido, de 4 a 90 segundos y hasta {MAX_SOURCE / MB} MB. MP4, MOV, M4V o WebM.
+                    Tu voz es la del vídeo: no se genera ninguna.
+                  </span>
+                </label>
+                {sourceMessage && <p role="alert" className="ct-err">{sourceMessage}</p>}
+              </div>
+            )}
             <div className="ct-fg ct-full">
-              <label htmlFor="f-encargo" className="ct-label font-label">¿De qué trata?*</label>
+              <label htmlFor="f-encargo" className="ct-label font-label">{own ? 'Indicaciones (opcional)' : '¿De qué trata?*'}</label>
               <textarea
-                id="f-encargo" className="ct-field ct-textarea" rows={6} maxLength={4000}
-                placeholder="Tema, público, datos que deben salir, llamada a la acción…"
+                id="f-encargo" className="ct-field ct-textarea" rows={own ? 3 : 6} maxLength={4000}
+                placeholder={own ? 'Nombre de tu serie o marca, palabra para el «Comenta…», datos que deben salir en los gráficos…' : 'Tema, público, datos que deben salir, llamada a la acción…'}
                 {...described('encargo')} {...register('encargo')}
               />
               {fieldError('encargo')}
@@ -310,13 +370,25 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
             <div className="ct-fg ct-full">
               <label htmlFor="f-diseno" className="ct-label font-label">Diseño</label>
               <select id="f-diseno" className="ct-field ct-select" {...register('diseno', { onChange: (e) => reset(product, e.target.value) })}>
-                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.folder === FREE ? 'Diseño libre: la IA decide el estilo' : d.info!.nombre}</option>)}
+                {designs.map((d) => <option key={d.folder} value={d.folder}>{d.folder === FREE ? 'Diseño libre: la IA decide el estilo' : `${d.info!.nombre}${d.info!.video?.propio && product === 'video' ? ' · con tu vídeo' : ''}`}</option>)}
               </select>
               {design.folder === FREE && (
                 <p className="cr-note">La IA propone colores, tipografía y composición según tu encargo. Al terminar podrás guardarlo como diseño.</p>
               )}
             </div>
-            {series ? (
+            {own ? (
+              <div className="ct-fg ct-full">
+                <label htmlFor="f-cara" className="ct-label font-label">Dónde está tu cara en el vídeo</label>
+                <select id="f-cara" className="ct-field ct-select" {...register('cara')}>
+                  <option value="auto">Que lo detecte (recomendado)</option>
+                  <option value="arriba">En la mitad de arriba</option>
+                  <option value="centro">En el centro</option>
+                </select>
+                <p className="cr-note">Sirve para que los gráficos no la tapen.</p>
+                <label className="cr-check se-gap"><input type="checkbox" {...register('subtitulos')} />Subtítulos</label>
+                <label className="cr-check se-gap"><input type="checkbox" {...register('revisarTexto')} />Revisar la transcripción antes de montar</label>
+              </div>
+            ) : series ? (
               <div className="ct-fg">
                 <label htmlFor="f-piezas" className="ct-label font-label">Número de piezas</label>
                 <input
@@ -366,7 +438,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
               )}
             </div>
             )}
-            <div className="ct-fg cr-checks">
+            {!own && <div className="ct-fg cr-checks">
               <span className="ct-label font-label">Voz</span>
               {voiceAllowed
                 ? <label className="cr-check"><input type="checkbox" disabled={!elevenlabs} {...register('conVoz')} />Con voz</label>
@@ -375,7 +447,7 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
                 <p className="cr-note">Falta la clave de ElevenLabs. <a className="ct-again" href="/ajustes">Ponerla</a></p>
               )}
               {withVoice && <label className="cr-check"><input type="checkbox" {...register('subtitulos')} />Subtítulos</label>}
-            </div>
+            </div>}
             {withVoice && (
               <div className="ct-fg ct-full">
                 <div className="se-products" role="radiogroup" aria-label="Cómo elegir la voz">
@@ -416,16 +488,16 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
               </div>
             )}
             <div className="ct-fg ct-full">
-              <span className="ct-label font-label">Adjuntos (opcional)</span>
+              <span className="ct-label font-label">{own ? 'Capturas o fotos para las tarjetas (opcional)' : 'Adjuntos (opcional)'}</span>
               {copied && <p className="cr-note">Los adjuntos del proyecto anterior no se copian: añádelos otra vez.</p>}
               <label className="cr-drop">
                 <input
                   type="file" multiple className="cr-file" aria-label="Añadir adjuntos"
-                  accept={Object.keys(LIMITS).map((e) => `.${e}`).join(',')}
+                  accept={(own ? IMAGES : Object.keys(LIMITS)).map((e) => `.${e}`).join(',')}
                   onChange={(e) => { addFiles(e.target.files); e.target.value = ''; }}
                 />
                 <span className="cr-drop-t">Añadir ficheros</span>
-                <span className="cr-note">Imágenes, vídeos (mp4, webm) o textos (txt, md, csv). Máximo {MAX_FILES}.</span>
+                <span className="cr-note">{own ? 'Imágenes png, jpg o webp.' : 'Imágenes, vídeos (mp4, webm) o textos (txt, md, csv).'} Máximo {MAX_FILES}.</span>
               </label>
               {fileMessage && <p role="alert" className="ct-err">{fileMessage}</p>}
               {files.length > 0 && (
@@ -446,7 +518,9 @@ function CreateForm({ designs: all, elevenlabs, initial, initialProduct, saved, 
           <Button type="submit" disabled={busy}>{busy ? 'Enviando…' : series ? 'Generar serie' : 'Generar vídeo'}</Button>
           <div className="ct-notes">
             <p className="ct-resp" role="status">{busy ? step : 'Generar gasta créditos de tus cuentas'}</p>
-            <p className="ct-priv">El encargo, las imágenes y los textos se envían a OpenAI{withVoice ? ' y la narración a ElevenLabs' : ''}.</p>
+            <p className="ct-priv">{own
+              ? 'El audio de tu vídeo, 3 fotogramas (para localizar tu cara), las imágenes y las indicaciones se envían a OpenAI. El vídeo no sale de tu equipo.'
+              : `El encargo, las imágenes y los textos se envían a OpenAI${withVoice ? ' y la narración a ElevenLabs' : ''}.`}</p>
           </div>
         </div>
       </form>

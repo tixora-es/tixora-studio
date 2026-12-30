@@ -1,6 +1,7 @@
 // Carga y validación de un diseño (formato tixora-diseno/1). La carpeta son datos: nada se importa ni se ejecuta.
 import {
   AudioSchema,
+  EstiloPropioSchema,
   FormatoSchema,
   LogoSchema,
   SubtitulosSchema,
@@ -41,6 +42,8 @@ export const DesignSchema = z.object({
     recursosExtra: z.array(z.object({ src: z.string(), uso: z.string().optional() })).max(32).default([]),
   }).prefault({}),
   recursos: z.record(z.string(), z.unknown()).default({}),
+  /** El diseño pinta gráficos sobre un vídeo del usuario hablando a cámara. */
+  videoPropio: EstiloPropioSchema.optional(),
 });
 export type Design = z.infer<typeof DesignSchema>;
 

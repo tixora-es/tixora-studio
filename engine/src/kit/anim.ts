@@ -50,8 +50,7 @@ const hash = (n: number) => {
 export const scrambleText = (text: string, p: number, frame: number, fps: number, seed = 0) => {
   const n = text.length;
   const roll = Math.floor((frame / fps) / 0.045);
-  return text
-    .split("")
+  return Array.from(text)
     .map((ch, i) => (ch === " " || i / n < p ? ch : SCRAMBLE_CHARS[Math.floor(hash(roll * 31 + i * 7 + seed) * SCRAMBLE_CHARS.length)]))
     .join("");
 };

@@ -53,8 +53,8 @@ export const ListaNumerada: React.FC<PropsDe["lista_numerada"]> = (p) => {
   const avail = c.area.h * 0.94 - titleH;
   const rowH = Math.min(th.ts(190), avail / n);
   const longest = Math.max(...p.items.map((i) => i.texto.length));
-  const itemSize = fitText("x".repeat(longest), c.area.w - rowH * 1.1, rowH * 0.8, { max: th.ts(64), min: 24, lineHeight: 1 });
-  const detSize = itemSize * 0.58;
+  const itemSize = fitText("x".repeat(longest), c.area.w - rowH * 1.1, rowH * 0.8, { max: th.ts(64), min: th.ts(38), lineHeight: 1 });
+  const detSize = Math.max(th.ts(28), itemSize * 0.58);
   const animT = useAnim(0);
   return (
     <Area style={{ justifyContent: "center", gap: 0 }}>
@@ -63,15 +63,15 @@ export const ListaNumerada: React.FC<PropsDe["lista_numerada"]> = (p) => {
         const at = 0.5 + i * 0.55 * th.motion.dur;
         const num = String(i + 1).padStart(2, "0");
         return (
-          <div key={i} style={{ position: "relative", height: rowH, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-            <Reveal start={at} dy={18} style={{ flex: 1, display: "flex", alignItems: "center", gap: itemSize * 0.5 }}>
+          <div key={i} style={{ position: "relative", minHeight: rowH, flex: "none", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+            <Reveal start={at} dy={18} style={{ flex: 1, display: "flex", alignItems: "center", gap: itemSize * 0.5, padding: `${itemSize * 0.22}px 0` }}>
               {p.esquema === "corchetes" ? (
                 <Tag size={itemSize * 0.52}>{th.tema.formas.corchetes ? `[${num}]` : num}</Tag>
               ) : (
                 <span style={{ fontFamily: th.fonts.titulos, fontWeight: 300, fontSize: itemSize * 1.5, lineHeight: 0.8, color: sc.accent, minWidth: itemSize * 1.1 }}>{i + 1}</span>
               )}
               <div style={{ display: "flex", flexDirection: "column", gap: itemSize * 0.12, minWidth: 0 }}>
-                <span style={{ fontFamily: th.fonts.subtitulos, fontWeight: 400, fontSize: itemSize, lineHeight: 1.02, letterSpacing: "-0.03em", color: sc.ink }}>{it.texto}</span>
+                <span style={{ fontFamily: th.fonts.subtitulos, fontWeight: 400, fontSize: itemSize, lineHeight: 1.14, letterSpacing: "-0.03em", color: sc.ink }}>{it.texto}</span>
                 {it.detalle && <span style={{ fontFamily: th.fonts.texto, fontWeight: 400, fontSize: detSize, lineHeight: 1.1, color: sc.inkSec }}>{it.detalle}</span>}
               </div>
             </Reveal>

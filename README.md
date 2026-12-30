@@ -50,6 +50,23 @@ Los diseños voxel generan maquetas 3D de bloques inventadas para cada encargo (
 
 Detalles en [docs/estilo-diseno.md](docs/estilo-diseno.md#piezas-especiales).
 
+## Gráficos sobre tu vídeo
+
+Con un diseño marcado «con tu vídeo», subes un vídeo tuyo hablando a cámara (vertical, 4-90 s, con sonido; MP4, MOV, M4V o WebM de hasta 600 MB) y tu voz es la del vídeo: no se usa ElevenLabs. La app lo transcribe con OpenAI (tiempos por palabra), la IA decide qué gráfico entra en cada momento y el motor lo compone: titulares, tarjetas, iconos a los lados de la cabeza, pantalla partida, esquemas, contador, cierre «Comenta…» y subtítulos. Puedes revisar la transcripción antes de montar o corregirla después.
+
+A OpenAI van el audio, el texto, las imágenes adjuntas y, si eliges detectar la cara automáticamente, 3 fotogramas. El vídeo no sale de tu equipo. La posición de la cara es una estimación: si los gráficos la rozan, elige «arriba» o «centro».
+
+## Reglas de maquetación
+
+Se aplican en el código, no dependen de la IA: márgenes para la interfaz de las redes, carril propio para subtítulos y logo, el texto del cliente se muestra entero (se encoge o usa más líneas; en vídeo propio, lo que la IA escriba a medias o sin haberse dicho se quita), ajuste final si algo no cabe y velo suficiente para leer sobre cualquier vídeo. Para comprobarlas en una carpeta de diseños, con textos extremos y fotogramas reales:
+
+```
+npm run build
+node scripts/auditar-maquetacion.mjs <carpeta de diseños> <carpeta de salida>
+```
+
+El informe es una ayuda, no una garantía: hay que mirar los fotogramas.
+
 ## Requisitos
 
 - [Git](https://git-scm.com/downloads)

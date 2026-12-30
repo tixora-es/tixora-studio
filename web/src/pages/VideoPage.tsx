@@ -7,10 +7,11 @@ import { api, type ProjectView } from '../lib/api';
 import { saveBlob } from '../lib/download';
 import { go } from '../lib/nav';
 import { useObjectUrl } from '../lib/object-url';
-import { formatDate, isActive, PRODUCT_LABEL, projectTitle, STATE_LABEL } from '../lib/projects';
+import { formatDate, isActive, PRODUCT_LABEL, projectTitle, stateLabel } from '../lib/projects';
 import { useSetup } from '../lib/setup';
 import { SeriesView } from './SeriesView';
 import { ScenePreviews } from './ScenePreviews';
+import { TranscriptEditor } from './Transcript';
 
 /** «Diseño libre»: los colores propuestos y la opción de guardarlos como diseño de la carpeta. */
 function FreeDesign({ project }: { project: ProjectView }) {
@@ -125,8 +126,10 @@ export function VideoPage({ id }: { id: string }) {
           ['Tipo de pieza', { imagen: 'Imágenes', animacion: `Clips de ${p.duracionS} s`, mixto: `Imágenes y clips de ${p.duracionS} s` }[p.serie.formato]],
           ['Numeración', p.serie.numeracion ? 'Sí' : 'No'],
         ]
-      : [['Duración pedida', `${p.duracionS} s`]]),
-    ['Voz', p.voz ? (p.subtitulos ? 'Sí, con subtítulos' : 'Sí') : 'No'],
+      : p.original
+        ? [['Tu vídeo', `${p.original.name} (${Math.round(p.original.duracionS)} s)`]]
+        : [['Duración pedida', `${p.duracionS} s`]]),
+    ['Voz', p.original ? (p.subtitulos ? 'La tuya, con subtítulos' : 'La tuya') : p.voz ? (p.subtitulos ? 'Sí, con subtítulos' : 'Sí') : 'No'],
     ['Adjuntos', p.adjuntos.length ? p.adjuntos.map((a) => a.name).join(', ') : 'Ninguno'],
   ];
 
@@ -142,16 +145,17 @@ export function VideoPage({ id }: { id: string }) {
               <li key={label}><div className="ct-row"><span className="ct-row-l">{label}</span><span className="ct-row-v">{value}</span></div></li>
             ))}
           </ul>
-          <p className="ct-diag"><strong>Encargo.</strong> <span className="vd-brief">{p.encargo}</span></p>
+          {p.encargo && <p className="ct-diag"><strong>{p.original ? 'Indicaciones.' : 'Encargo.'}</strong> <span className="vd-brief">{p.encargo}</span></p>}
         </>
       }
     >
-      <p className="vd-state" role="status" aria-label={`Estado: ${STATE_LABEL[p.estado]}`}><StateChip estado={p.estado} /></p>
+      <p className="vd-state" role="status" aria-label={`Estado: ${stateLabel(p)}`}><StateChip estado={p.estado} original={p.original} /></p>
       {error && <ErrorBox title="Se ha perdido la conexión con el estudio" error={error}><LinkButton onClick={() => refetch()}>Reintentar</LinkButton></ErrorBox>}
       {isActive(p) && (
         <>
-          <h2 className="ct-form-title">{STATE_LABEL[p.estado]}…</h2>
+          <h2 className="ct-form-title">{stateLabel(p)}…</h2>
           <Progress value={p.progreso} label={series ? 'Progreso de la serie' : 'Progreso del vídeo'} />
+          {p.original && <p className="st-help">Pasos: transcribir, planificar los gráficos y renderizar.</p>}
           {p.estado === 'en_cola' && <p className="st-help">Empezará cuando termine el anterior.</p>}
           <p className="st-help">Suele tardar unos minutos. Puedes cerrar esta pestaña; no apagues el equipo ni pares Tixora Studio</p>
           <div className="st-actions">
@@ -161,6 +165,12 @@ export function VideoPage({ id }: { id: string }) {
       )}
       {p.estado === 'completado' && p.salidas.length > 0 && <Player project={p} />}
       {series && <SeriesView project={p} />}
+      {(p.avisos ?? []).map((a) => (
+        <p key={a} className="st-help" role="status">
+          Aviso: {a}
+        </p>
+      ))}
+      {p.original && ['revision', 'completado', 'error', 'cancelado'].includes(p.estado) && <TranscriptEditor key={p.estado} project={p} />}
       {!series && p.vista.length > 0 && <ScenePreviews project={p} />}
       {(p.estado === 'error' || p.estado === 'cancelado') && (
         <>

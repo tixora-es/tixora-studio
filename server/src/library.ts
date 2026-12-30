@@ -112,6 +112,7 @@ function summary(loaded: LoadedDesign): DesignSummary {
               alfa: !voxelStyleOf(design),
               ...clipInfo(loaded),
               ...(needsBackground(loaded) ? { superposicion: true } : {}),
+              ...(design.videoPropio ? { propio: true, voz: false, alfa: false } : {}),
             },
           }
         : {}),

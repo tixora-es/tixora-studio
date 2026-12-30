@@ -18,6 +18,8 @@ import type { Providers } from './video/generate.js';
 import { ProviderError } from './video/http.js';
 import { openAiPlanner } from './video/openai.js';
 import { engineRenderer } from './video/renderer.js';
+import { engineMedia } from './video/propio/media.js';
+import { openAiTranscriber } from './video/propio/transcript.js';
 import { VideoService } from './video/service.js';
 import { PipelineError } from './video/types.js';
 import { zip } from './zip.js';
@@ -61,6 +63,8 @@ export function createApp(deps: AppDeps): Express {
       const known = ['swangle', 'swiftshader', 'angle', 'angle-egl', 'egl', 'vulkan'] as const;
       return known.find((g) => g === forced) ?? config.read().graficos ?? 'software';
     }),
+    media: engineMedia(),
+    transcriber: openAiTranscriber(),
     ...deps.providers,
   };
   const videos = new VideoService({ config, secrets, library, ...providers });
@@ -154,7 +158,8 @@ export function createApp(deps: AppDeps): Express {
     });
   }
   api.use(tokenGuard(deps.token));
-  api.use(express.json({ limit: '16kb' }));
+  const smallJson = express.json({ limit: '16kb' });
+  api.use((req, res, next) => (req.method === 'PUT' && /^\/projects\/[^/]+\/transcript$/.test(req.path) ? next() : smallJson(req, res, next)));
 
   api.get('/settings', async (_req, res) => {
     res.json(await settings());
@@ -247,6 +252,17 @@ export function createApp(deps: AppDeps): Express {
   api.delete('/projects/:id', async (req, res) => {
     await videos.removeDraft(req.params.id);
     res.json({ ok: true });
+  });
+  api.put('/projects/:id/source', async (req, res) => {
+    if (!req.is('application/octet-stream')) throw new HttpError(415, 'BAD_TYPE', 'Envía el fichero como binario.');
+    res.json(await videos.source(req.params.id, req.query.name, req));
+  });
+  api.get('/projects/:id/transcript', async (req, res) => {
+    res.json(await videos.transcript(req.params.id));
+  });
+  // Una transcripción entera no cabe en el límite general.
+  api.put('/projects/:id/transcript', express.json({ limit: '256kb' }), async (req, res) => {
+    res.status(202).json(await videos.correct(req.params.id, req.body));
   });
   api.put('/projects/:id/attachments', async (req, res) => {
     if (!req.is('application/octet-stream')) throw new HttpError(415, 'BAD_TYPE', 'Envía el fichero como binario.');

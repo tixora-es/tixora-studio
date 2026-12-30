@@ -105,7 +105,7 @@ export const BarrasAntesDespues: React.FC<PropsDe["barras_antes_despues"]> = (p)
       <div style={{ width: trackW, height: barH, background: g.estilo === "contorno" ? "transparent" : withAlpha(sc.ink, g.estilo === "solido" ? 0.16 : 0.08), border: g.estilo === "contorno" ? `2px dashed ${withAlpha(sc.ink, 0.3)}` : undefined, boxSizing: "border-box", flex: "none", borderRadius: barR }}>
         <div style={{ width: `${(val / max) * 100 * g.p(t, delay, 0.9 * th.motion.dur)}%`, height: "100%", borderRadius: barR, ...rellenoBarra(g, color) }} />
       </div>
-      <span style={{ fontFamily: th.fonts.etiqueta, fontSize: th.ts(36), color: sc.ink, opacity: g.fade(t, delay + 0.6, 0.4), whiteSpace: "nowrap" }}>{txt ?? `${fmtNum(val)}${p.unidad ? " " + p.unidad : ""}`}</span>
+      <span style={{ fontFamily: th.fonts.etiqueta, fontSize: th.ts(36), color: sc.ink, opacity: g.fade(t, delay + 0.6, 0.4), whiteSpace: "nowrap", ...((txt?.length ?? 0) > 8 ? { whiteSpace: "normal", width: th.ts(166), fontSize: th.ts(26), lineHeight: 1.1 } : {}) }}>{txt ?? `${fmtNum(val)}${p.unidad ? " " + p.unidad : ""}`}</span>
     </div>
   );
   return (

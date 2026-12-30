@@ -151,7 +151,7 @@ export const AnimText: React.FC<AnimTextProps> = ({ text, start = 0, size, role 
       wordStyle.transform = `translateY(${(1 - s) * 70 * K}px)`;
     }
 
-    const letters = item.w.split("");
+    const letters = Array.from(item.w);
     const baseCi = ci;
     ci += letters.length;
     const wordColor = colorAt(frac);

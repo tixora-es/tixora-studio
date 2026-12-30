@@ -10,7 +10,7 @@ export const PROJECTS_DIR = '_proyectos';
 export const PROJECT_ID = /^\d{8}-\d{6}-[0-9a-f]{6}$/;
 const PROJECT_FILE = 'proyecto.json';
 
-export const RUNNING = ['planificando', 'voz', 'renderizando'] as const;
+export const RUNNING = ['transcribiendo', 'planificando', 'voz', 'renderizando'] as const;
 export const STATES = ['borrador', 'en_cola', ...RUNNING, 'revision', 'completado', 'error', 'cancelado'] as const;
 export type ProjectState = (typeof STATES)[number];
 
@@ -42,7 +42,7 @@ export const ProjectSchema = z.object({
   diseno: z.string().max(64),
   producto: z.enum(['video', 'historia', 'carrusel']).default('video'),
   /** Vídeo: duración total. Series: duración de cada clip. */
-  duracionS: z.number().min(3).max(60),
+  duracionS: z.number().min(3).max(90),
   /** Solo series. */
   serie: z
     .object({ total: z.number().int().min(1).max(10), formato: z.enum(['imagen', 'animacion', 'mixto']), numeracion: z.boolean() })
@@ -69,6 +69,14 @@ export const ProjectSchema = z.object({
   salidas: z.array(z.string().regex(/^video-v\d{1,4}\.(mp4|mov|webm)$/)).default([]),
   /** Vídeo con canal alfa. */
   transparente: z.boolean().default(false),
+  /** Vídeo propio: el fichero subido, dónde está la cara y si se revisa la transcripción antes de montar. */
+  avisos: z.array(z.string().max(300)).max(6).default([]),
+  original: z
+    .object({ file: z.string().regex(/^original\.(mp4|mov|m4v|webm)$/), name: z.string().max(120), size: z.number(), duracionS: z.number(), ancho: z.number(), alto: z.number() })
+    .nullable()
+    .default(null),
+  cara: z.enum(['auto', 'arriba', 'centro']).default('auto'),
+  revisarTexto: z.boolean().default(false),
   /** «Diseño libre»: el estilo propuesto por la IA para este proyecto. */
   libre: z.object({ nombre: z.string().max(100), colores: z.array(z.string().max(9)).max(5), guardado: z.string().max(64).nullable().default(null) }).nullable().default(null),
 });

@@ -52,6 +52,22 @@ export const COLA_BLOQUE_S = 0.6;
 const FIN_FRASE = /[.?!…]["')\]»]*$/;
 const COMA = /[,;:]["')\]»]*$/;
 
+const VACIAS = new Set("el la los las un una unos unas de del al a en y e o u ni que con por para sin su sus tu tus mi mis lo le les se me te nos es son si sólo solo muy más como pero".split(" "));
+
+/** Un artículo o una conjunción solos en pantalla no dicen nada: van con la palabra siguiente (o la anterior tras una pausa). */
+export function unirVacias<T extends { palabra: string; inicio: number; fin: number }>(bloques: T[][]): T[][] {
+  const out = [...bloques];
+  const vacio = (b: T[]) => b.every((p) => VACIAS.has(p.palabra.toLowerCase().replace(/[^\p{L}]/gu, "")));
+  for (let i = 0; i < out.length; i++) {
+    const b = out[i]!;
+    if (!vacio(b)) continue;
+    const sig = out[i + 1];
+    if (sig && sig[0]!.inicio - b[b.length - 1]!.fin <= 0.8) out.splice(i, 2, [...b, ...sig]), i--;
+    else if (i > 0) out.splice(i - 1, 2, [...out[i - 1]!, ...b]), i--;
+  }
+  return out;
+}
+
 /**
  * Agrupa palabras en bloques respetando la puntuación: cierra el bloque tras fin de frase,
  * tras coma si ya hay ≥ 2 palabras, al llegar a `palabrasPorBloque` o al superar `maxCaracteres`.
@@ -78,9 +94,11 @@ export const agruparPalabras = (palabras: PalabraT[], o: OpcionesAgrupacion = {}
     }
   });
   if (cur.length) grupos.push(cur);
-  return grupos.map((ws, i) => {
+  // Modo de una palabra: nunca un artículo o conjunción sueltos.
+  const finales = maxChars <= 1 ? unirVacias(grupos) : grupos;
+  return finales.map((ws, i) => {
     const ultimaFin = ws[ws.length - 1].fin;
-    const sig = grupos[i + 1]?.[0].inicio;
+    const sig = finales[i + 1]?.[0].inicio;
     const cola = ultimaFin + COLA_BLOQUE_S;
     let fin = sig !== undefined ? Math.min(sig, cola) : o.totalS !== undefined ? Math.max(ultimaFin, Math.min(o.totalS, cola)) : cola;
     if (fin <= ws[0].inicio) fin = ws[0].inicio + 0.2;

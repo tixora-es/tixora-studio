@@ -32,7 +32,7 @@ export const CierreCta: React.FC<PropsDe["cierre_cta"]> = (p) => {
   const symSize = Math.min(c.area.h * 0.2, c.area.w * 0.3, 260);
   return (
     <>
-      <Area style={{ gap: size * 0.2 }}>
+      <Area style={{ gap: size * 0.2, ...(showSym && !horiz ? { height: c.area.h - symSize } : {}) }}>
         {p.kicker && <Reveal start={0.05} dy={16}><div style={{ fontFamily: th.fonts.subtitulos, fontWeight: 300, fontSize: Math.max(th.ts(40), size * 0.45), letterSpacing: "-0.03em", color: sc.ink, lineHeight: 1 }}>{p.kicker}</div></Reveal>}
         <div style={{ position: "relative", width: w, padding: `${size * 0.1}px ${size * 0.12}px`, marginLeft: size * 0.04 }}>
           <Reveal start={0.2} dy={0} dur={0.5}><Corner pos="tl" size={size * 0.34} w={Math.max(4, size * 0.06)} style={{ left: -size * 0.1, top: -size * 0.04 }} /></Reveal>
@@ -45,9 +45,9 @@ export const CierreCta: React.FC<PropsDe["cierre_cta"]> = (p) => {
             {p.pasos.map((s, i) => (
               <div key={i}>
                 <Hair start={t0 + 0.6 + i * 0.45} />
-                <Reveal start={t0 + 0.6 + i * 0.45} dy={16} style={{ display: "flex", alignItems: "center", gap: stepFs * 0.55, height: stepFs * 2.4 }}>
+                <Reveal start={t0 + 0.6 + i * 0.45} dy={16} style={{ display: "flex", alignItems: "center", gap: stepFs * 0.55, minHeight: stepFs * 2.4 }}>
                   <Tag size={stepFs * 0.62}>{th.tema.formas.corchetes ? `[${String(i + 1).padStart(2, "0")}]` : String(i + 1).padStart(2, "0")}</Tag>
-                  <span style={{ fontFamily: th.fonts.subtitulos, fontWeight: 300, fontSize: stepFs, letterSpacing: "-0.04em", color: sc.ink, whiteSpace: "nowrap" }}>{s}</span>
+                  <span style={{ fontFamily: th.fonts.subtitulos, fontWeight: 300, fontSize: stepFs, letterSpacing: "-0.04em", color: sc.ink, minWidth: 0, lineHeight: 1.15 }}>{s}</span>
                 </Reveal>
               </div>
             ))}

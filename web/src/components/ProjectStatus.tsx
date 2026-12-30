@@ -1,9 +1,9 @@
 import type { ProjectView } from '../lib/api';
-import { isActive, STATE_LABEL } from '../lib/projects';
+import { isActive, stateLabel } from '../lib/projects';
 
-export function StateChip({ estado }: { estado: ProjectView['estado'] }) {
+export function StateChip({ estado, original }: { estado: ProjectView['estado']; original?: ProjectView['original'] }) {
   const tone = estado === 'completado' || isActive({ estado }) ? '' : estado === 'error' ? 'chip-err' : 'chip-off';
-  return <span className={`sc-chip font-label ${tone}`}>[ {STATE_LABEL[estado]} ]</span>;
+  return <span className={`sc-chip font-label ${tone}`}>[ {stateLabel({ estado, original })} ]</span>;
 }
 
 export function Progress({ value, label }: { value: number; label: string }) {

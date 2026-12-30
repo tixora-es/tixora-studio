@@ -75,6 +75,8 @@ export interface DesignSummary {
       fondo?: { fichero: string; presente: boolean };
       /** Capa que se monta sobre un vídeo de fondo que ahora falta: no se propone por defecto. */
       superposicion?: boolean;
+      /** Gráficos sobre un vídeo del usuario: pide el vídeo y no usa voz generada. */
+      propio?: boolean;
     };
     /** Historias y carruseles que admite, con sus límites. */
     series?: Partial<Record<'historia' | 'carrusel', SeriesOptions>>;
@@ -100,7 +102,7 @@ export interface DesignList {
 }
 
 export type ProjectState =
-  | 'borrador' | 'en_cola' | 'planificando' | 'voz' | 'renderizando' | 'revision' | 'completado' | 'error' | 'cancelado';
+  | 'borrador' | 'en_cola' | 'transcribiendo' | 'planificando' | 'voz' | 'renderizando' | 'revision' | 'completado' | 'error' | 'cancelado';
 
 /** Lo que la web usa de un proyecto. */
 export interface ProjectView {
@@ -123,6 +125,12 @@ export interface ProjectView {
   error: string | null;
   salidas: string[];
   transparente?: boolean;
+  /** Vídeo propio: el subido por el usuario. */
+  original?: { name: string; duracionS: number } | null;
+  /** Cosas del vídeo que conviene saber; no impiden montarlo. */
+  avisos?: string[];
+  cara?: 'auto' | 'arriba' | 'centro';
+  revisarTexto?: boolean;
   /** Voxel: fotogramas para revisar antes del render. */
   vista: { n: number; file: string }[];
   /** Solo con «diseño libre»: el estilo propuesto (cuando ya existe) y la carpeta donde se guardó, si se guardó. */
@@ -131,6 +139,10 @@ export interface ProjectView {
 
 export interface ProjectList {
   projects: ProjectView[];
+}
+
+export interface Transcript {
+  frases: { texto: string; inicio: number; fin: number }[];
 }
 
 export interface VoiceCheck {

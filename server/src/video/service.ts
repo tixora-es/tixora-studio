@@ -15,6 +15,9 @@ import { VOICE_ID, VoiceRejected } from './elevenlabs.js';
 import { proposeDraft } from './design-ai.js';
 import { FREE_DESIGN, FREE_FOLDER, FREE_FORMAT, freeDefaultDesign } from './free-design.js';
 import { generate, PREVIEW_DIR, type Job, type Providers } from './generate.js';
+import { generatePropio, readWords, writeWords } from './propio/generate.js';
+import { addSource } from './propio/source.js';
+import { applyCorrections, phrases } from './propio/transcript.js';
 import { MAX_CLIP_S, MIN_CLIP_S, seriesOptions } from './product.js';
 import { isClipDesign, MIN_SHORT_S, MIN_VIDEO_S } from './special.js';
 import { voxelStyleOf } from './voxel-plan.js';
@@ -47,6 +50,16 @@ const NewSeries = z.object({
   duracionS: z.number().int().min(MIN_CLIP_S).max(MAX_CLIP_S).optional(),
   numeracion: z.boolean().optional(),
 });
+/** Vídeo propio: sin voz generada; la duración sale del vídeo subido y las indicaciones son opcionales. */
+const NewOwnVideo = z.object({
+  diseno: z.string().min(1).max(64),
+  encargo: z.string().trim().max(4000).default(''),
+  cara: z.enum(['auto', 'arriba', 'centro']).default('auto'),
+  revisarTexto: z.boolean().default(false),
+  musica: z.boolean().default(true),
+  subtitulos: z.boolean().default(true),
+});
+const Corrections = z.object({ frases: z.array(z.string().max(600)).min(1).max(300) });
 export const RedoPiece = z.object({ instrucciones: z.string().trim().max(600).default('') });
 
 const isRunning = (p: Project) => (RUNNING as readonly string[]).includes(p.estado);
@@ -153,7 +166,7 @@ export class VideoService {
       if (project.transparente && (voice || voxelStyleOf(found.design))) {
         throw new HttpError(400, 'NO_ALPHA', 'El fondo transparente no admite voz ni diseños 3D de bloques.');
       }
-      if ((project.duracionS ?? MIN_VIDEO_S) < MIN_VIDEO_S && !project.transparente && !isClipDesign(found.design)) {
+      if ((project.duracionS ?? MIN_VIDEO_S) < MIN_VIDEO_S && !project.transparente && !isClipDesign(found.design) && !found.design.videoPropio) {
         throw new HttpError(400, 'BAD_REQUEST', `Con este diseño la duración mínima es de ${MIN_VIDEO_S} s.`);
       }
       return found;
@@ -176,8 +189,14 @@ export class VideoService {
 
   async create(body: unknown): Promise<Project> {
     const producto = (body as { producto?: unknown } | null)?.producto ?? 'video';
-    const base = { titulo: null, transparente: false, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null, vista: [], aprobado: false, rehacerEscena: null };
+    const base = { titulo: null, transparente: false, adjuntos: [], estado: 'borrador' as const, progreso: 0, error: null, cola: null, salidas: [], piezas: [], rehacer: null, libre: null, vista: [], aprobado: false, rehacerEscena: null, original: null, cara: 'auto' as const, revisarTexto: false, avisos: [] };
     if (producto === 'video') {
+      const folder = (body as { diseno?: unknown } | null)?.diseno;
+      if (typeof folder === 'string' && folder !== FREE_DESIGN && (await this.deps.library.load(folder))?.design?.videoPropio) {
+        const data = this.parse(NewOwnVideo, body);
+        await this.videoDesign(data.diseno, false);
+        return (await this.store()).create({ ...base, ...data, producto: 'video', serie: null, voz: null, duracionS: 20, transparente: false });
+      }
       const data = { ...this.parse(NewVideo, body), producto: 'video' as const, serie: null };
       await this.designFor(data);
       const { transparente } = data;
@@ -290,6 +309,39 @@ export class VideoService {
     return addAttachment(await this.store(), id, name, body);
   }
 
+  /** El vídeo propio de un borrador: se comprueba al subirlo. */
+  async source(id: string, name: unknown, body: Readable): Promise<Project> {
+    const store = await this.store();
+    const project = store.read(id);
+    if (project.producto !== 'video' || !(await this.deps.library.load(project.diseno))?.design?.videoPropio) {
+      throw new HttpError(400, 'BAD_DESIGN', 'Ese diseño no usa un vídeo tuyo.');
+    }
+    return addSource(store, this.deps.media, id, name, body);
+  }
+
+  async transcript(id: string) {
+    const store = await this.store();
+    const words = readWords(store.dir(id));
+    if (!words) throw new HttpError(404, 'NOT_FOUND', 'Este proyecto todavía no tiene transcripción.');
+    return { frases: phrases(words) };
+  }
+
+  /** Guarda la transcripción corregida y monta el vídeo con ella. Los gráficos ya decididos se conservan. */
+  async correct(id: string, body: unknown): Promise<Project> {
+    const { frases } = this.parse(Corrections, body);
+    const store = await this.store();
+    const project = store.read(id);
+    const from: Project['estado'][] = ['revision', 'completado', 'error', 'cancelado'];
+    if (!from.includes(project.estado)) throw new HttpError(409, 'BAD_STATE', 'Ahora no se puede cambiar la transcripción.');
+    const dir = store.dir(id);
+    const words = readWords(dir);
+    const next = words && applyCorrections(words, frases);
+    if (!next) throw new HttpError(409, 'CHANGED', 'La transcripción ha cambiado. Recarga la página.');
+    if (next.length < 3) throw new HttpError(400, 'BAD_REQUEST', 'No puedes dejar la transcripción vacía.');
+    writeWords(dir, next);
+    return this.enqueue(id, from, { aprobado: true });
+  }
+
   /** Solo borradores: nada generado ni pagado que perder. */
   async removeDraft(id: string): Promise<void> {
     const store = await this.store();
@@ -302,7 +354,10 @@ export class VideoService {
     const project = store.read(id);
     this.requireKey('openai');
     if (project.voz) this.requireKey('elevenlabs');
-    await this.designFor(project, id);
+    const { design } = await this.designFor(project, id);
+    if (design.videoPropio && project.producto === 'video' && !project.original) {
+      throw new HttpError(409, 'NO_SOURCE', 'Sube primero tu vídeo.');
+    }
     // Se vuelve a leer: entre las esperas puede haber cambiado.
     if (!from.includes(store.read(id).estado)) throw new HttpError(409, 'BAD_STATE', 'El proyecto no está en un estado que lo permita.');
     const queued = store.update(id, {
@@ -440,7 +495,7 @@ export class VideoService {
     };
     try {
       let project = store.read(id);
-      report({ estado: 'planificando', progreso: 0.02 });
+      report({ estado: project.original ? 'transcribiendo' : 'planificando', progreso: 0.02 });
       if (project.diseno === FREE_DESIGN) project = await this.proposeStyle(store, project, abort.signal);
       const job: Job = {
         planner: this.deps.planner,
@@ -454,7 +509,9 @@ export class VideoService {
         report,
       };
       if (project.producto === 'video') {
-        const files = await generate(job);
+        const files = job.design.design.videoPropio
+          ? await generatePropio({ ...job, media: this.deps.media, transcriber: this.deps.transcriber })
+          : await generate(job);
         if (files === null) report({ estado: 'revision', progreso: 1, cola: null });
         else report({ estado: 'completado', progreso: 1, cola: null, salidas: [...store.read(id).salidas, ...files] });
       } else {

@@ -219,12 +219,14 @@ export const EscenaVoxelC: React.FC<z.infer<typeof EscenaVoxelProps>> = ({ escen
   // La duración de la escena, no la de la composición.
   const dur = useScene().duracionS;
   const aspecto = w / h;
+  const conTitular = !!titular && !th.haySubtitulos;
+  const conTarjeta = !!tarjeta;
   const { colocados, planos, poses, zona } = useMemo(() => {
     const { colocados } = montar(datos);
-    const zona = zonaDe(estilo, w, h);
+    const zona = zonaDe(estilo, w, h, { titular: conTitular, tarjeta: conTarjeta });
     const planos = planosOrdenados(datos);
     return { colocados, zona, planos, poses: planos.map((p) => encuadrar(p, colocados, zona, w / h)) };
-  }, [datos, estilo, w, h]);
+  }, [datos, estilo, w, h, conTitular, conTarjeta]);
   const pose = poseEn(poses, planos, t, dur);
 
   // El texto de las pantallas se dibuja en un canvas: la fuente tiene que estar cargada.
@@ -305,7 +307,7 @@ export const EscenaVoxelC: React.FC<z.infer<typeof EscenaVoxelProps>> = ({ escen
 
   const tinta = oscuro ? "#ffffff" : tema.colores.texto;
   const portada = estilo === "portada";
-  const verTitular = !!titular && !th.haySubtitulos;
+  const verTitular = conTitular;
   const caja = oscuro ? mix(fondo, "#ffffff", 0.07) : "#ffffff";
   const fondoCss = oscuro
     ? `radial-gradient(ellipse 90% 60% at 50% 62%, ${mix(fondo, tema.colores.acento, 0.28)} 0%, ${fondo} 75%)`
